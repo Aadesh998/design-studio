@@ -153,28 +153,12 @@ railway domain list --service design-studio
 For `www.conectdesk.si` too, run `railway domain www.conectdesk.si --port 8080 --service design-studio`
 and add the CNAME it prints (Name `www`).
 
-### Railway config file
+### Deploying updates
 
-Railway is retiring `railway.json` (Config as Code) on 2026-12-01 in favour of
-`.railway/railway.ts` (Infrastructure as Code). The new file is already generated with the same settings
-(Dockerfile build, `/api/health` check, the `conectdesk.si` domain). To switch the live service over:
-
-```bash
-railway config migrate cutover --service design-studio   # redeploys the service
-railway config plan                                      # preview
-railway config apply                                     # hand management to .railway/railway.ts
-```
-
-`railway config migrate undo` reverses the cutover. Delete `railway.json` after the switch.
-
-The Dockerfile already sets hosted mode, port 8080 and Python; `railway.json` sets the health check.
-Optionally link visitors to the desktop app:
-
-```bash
-railway variable set DESKTOP_DOWNLOAD_URL=https://github.com/OWNER/diagram-studio/releases/latest --service design-studio
-```
-
-Don't set `ANTHROPIC_API_KEY` or other provider keys on the hosted service.
+Deploy with `railway up --service design-studio`. The service builds from the `Dockerfile`; `railway.json`
+adds the `/api/health` check and restart policy. Railway's newer Infrastructure-as-Code setup
+(`.railway/railway.ts`) isn't used here, and nothing reads `railway.json` as a linked config file, so its
+Config-as-Code retirement doesn't affect deploys.
 
 ## Features
 
@@ -250,7 +234,7 @@ scripts/update-skill.mjs   Refresh the bundled skill from upstream
 scripts/install-linux.sh   Install / update / uninstall the desktop app for the current Linux user
 build/icon.svg|png, icons/ App icon and Linux icon sizes
 Dockerfile                 Website image (hosted mode)
-railway.json, .railway/    Railway config (railway.ts replaces railway.json from 2026-12-01)
+railway.json               Railway health check and restart policy
 .github/workflows/         Desktop installer builds
 ```
 
