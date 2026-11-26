@@ -188,7 +188,6 @@ Suggested diagrams as buttons and later sends the model back as context for each
 | `SYSTEM_MODEL.md` | A finished System Model | Not sent to you: the app loads it directly. |
 | Markdown | A user-written project map, README, ARCHITECTURE.md, or tree dump | It is the evidence. Cite the paths or section headings it names. Never add components it doesn't mention; put open questions under Gaps. |
 | Map only | Folder tree + manifests, docker/infra, README, env examples, schemas. No source. | Components from manifests, compose services, infra and folder names. Interactions from compose `depends_on`, env var names (`REDIS_URL`), and schema relations. Flows you can't see in code are `(inferred)`; say so under Gaps. |
-| Full code | The map plus entrypoints, routes, models, services | The full §1 survey. Flows come from real calls. |
 
 ### Project map format
 

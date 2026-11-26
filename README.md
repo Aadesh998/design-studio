@@ -43,8 +43,8 @@ your browser and is sent to your local server with each request. Alternatively s
 | Refine | Chat: "highlight the cache", "split into overview + detail". Every answer is a new version. |
 | Edit text by hand | **Edit text** on the toolbar, then double-click any label on the canvas. Saved as a new version. |
 | Import | **Import** or drag a file onto the page. draw.io / Mermaid / Excalidraw / PlantUML are parsed by the skill's extractors and redrawn; SVG/HTML load as-is for editing; images are read by the model and redrawn. |
-| Codebase → system design | **Codebase** → folder or .zip. Packed in the browser (skips `node_modules`, build output, binaries, `.env`/keys; redacts tokens). The `codebase-diagram` skill writes a System Model, then offers diagrams (architecture, folder tree, request flow, data model, deployment) as one-click buttons. |
-| Cheaper codebase input | In the Codebase dialog: **Map only** (default) sends the tree + manifests/infra/README/schemas, no source (~10× fewer tokens). **Save .md** downloads that map to review or edit. Upload a **.md** instead of code: a project map, README or ARCHITECTURE file is analyzed on its own; a `SYSTEM_MODEL.md` (e.g. written by Claude Code on your subscription) loads with **no AI call**. |
+| Codebase → system design | **Codebase** → folder or .zip. Packed in the browser into a project map (tree + config files, no source code; skips `node_modules`, build output, binaries, `.env`/keys; redacts tokens). The `codebase-diagram` skill writes a System Model, then offers diagrams (architecture, folder tree, request flow, data model, deployment) as one-click buttons. |
+| Cheaper codebase input | Folder/zip uploads send only a **project map**: the tree + manifests/infra/README/schemas, never source code. **Save .md** downloads that map to review or edit. Upload a **.md** instead: a project map, README or ARCHITECTURE file is analyzed on its own; a `SYSTEM_MODEL.md` (e.g. written by Claude Code on your subscription) loads with **no AI call**. |
 | Providers | Settings → provider, key, model ("Load models" lists what your key can use). |
 | Export | SVG (fonts embedded), PNG 3×, vector PDF, HTML. |
 

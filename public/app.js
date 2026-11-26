@@ -478,8 +478,6 @@ async function handleImport(file) {
   }
 }
 
-const codebaseMode = () => document.querySelector('input[name="cb-mode"]:checked')?.value ?? "map";
-
 // Rough input cost for Claude (other providers vary): $ per million input tokens.
 const INPUT_PRICE = { "claude-opus-5-5": 4, "claude-sonnet-5-5": 2 };
 function costHint(tokens) {
@@ -493,12 +491,12 @@ function costHint(tokens) {
 async function handleCodebase(entries, name) {
   els.codebaseDialog.close();
   if (!entries.length) return;
-  const mode = codebaseMode();
+  const mode = "map"; // Only the project map is sent; full source upload is disabled.
   try {
     setStatus("Packing codebase…", true);
     const bundle = await packCodebase(name, entries, (m) => setStatus(m, true), mode);
     const s = bundle.stats;
-    const label = `${bundle.name} · ${mode === "map" ? "map only" : "full code"} · ${s.sent} of ${s.total} files · ${costHint(s.tokens)}`;
+    const label = `${bundle.name} · project map · ${s.sent} of ${s.total} files · ${costHint(s.tokens)}`;
     setAttachment({ kind: "codebase", bundle, label });
     const secrets = s.skippedSecrets ? `Skipped ${s.skippedSecrets} secret file(s). ` : "";
     setStatus(`${secrets}Press Analyze, or “Save .md” to review what will be sent.`);

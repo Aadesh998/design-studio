@@ -169,22 +169,9 @@
     <form method="dialog" class="dialog-body">
       <p class="eyebrow">Codebase</p>
       <h2 id="codebase-title">Upload a <em>project</em></h2>
-      <p class="muted" id="codebase-desc">Files are read in your browser. Dependencies, build output, binaries and secrets
-        (<code>.env</code>, keys) are always skipped, and tokens are redacted.</p>
-
-      <fieldset class="mode-pick">
-        <legend class="eyebrow">What to send</legend>
-        <label class="mode-option">
-          <input type="radio" name="cb-mode" value="map" checked>
-          <span><b>Map only</b> <span class="chip ok">~10× cheaper</span>
-            <small>Folder tree + manifests, docker/infra, README, schemas. No source code.</small></span>
-        </label>
-        <label class="mode-option">
-          <input type="radio" name="cb-mode" value="full">
-          <span><b>Full code</b>
-            <small>Also entrypoints, routes, models and services. Most accurate flows, highest cost.</small></span>
-        </label>
-      </fieldset>
+      <p class="muted" id="codebase-desc">Files are read in your browser and only a <b>project map</b> is sent: the folder
+        tree plus manifests, docker/infra, README and schemas. <b>No source code leaves your machine.</b>
+        Dependencies, build output, binaries and secrets (<code>.env</code>, keys) are skipped, and tokens are redacted.</p>
 
       <div class="entry entry-3">
         <button type="button" class="entry-card" id="pick-folder" autofocus><span class="eyebrow">Folder</span><b>Choose folder</b></button>
