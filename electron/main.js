@@ -101,6 +101,8 @@ function buildMenu() {
     {
       role: "help",
       submenu: [
+        { label: "Diagram Studio website (conectdesk.si)", click: () => shell.openExternal("https://conectdesk.si") },
+        { type: "separator" },
         { label: "Install Claude Code", click: () => shell.openExternal("https://claude.com/claude-code") },
         { label: "Diagram Design (skill)", click: () => shell.openExternal("https://github.com/cathrynlavery/diagram-design") },
       ],

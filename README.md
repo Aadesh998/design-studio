@@ -27,7 +27,8 @@ greyscale-safe, standard UML notation, no in-figure title).
 |---|---|
 | Use it on Omarchy / Linux | `npm install && npm run install:linux`, then **Super + Space → Diagram Studio** |
 | Use it in a browser on my machine | `npm install && npm start`, open http://127.0.0.1:5173 |
-| Put it online | Deploy to Railway (see [Website](#website-railway)) |
+| Use the hosted website | **https://conectdesk.si** (bring your own API key) |
+| Put it online yourself | Deploy to Railway (see [Website](#website-railway)) |
 | Get Windows / macOS installers | Run the **Desktop builds** GitHub Action (see [Installers](#installers-for-every-os)) |
 
 Then: **Settings** → pick a provider (Claude Code with your subscription needs no key), type what you
@@ -103,7 +104,10 @@ widely, and don't use "Claude" or Anthropic branding in the product name.
 
 ## Website (Railway)
 
-The repo ships a `Dockerfile` and `railway.json`, and runs in **hosted mode**:
+Live at **https://conectdesk.si** (Railway project `design-studio`, service `design-studio`; fallback URL
+https://design-studio-production-82a5e150.up.railway.app).
+
+The repo ships a `Dockerfile` and Railway config, and runs in **hosted mode**:
 
 - every visitor brings their own API key (the server's environment keys are never used);
 - Claude Code, Ollama and custom server URLs are disabled, so the server can't be pointed at internal
@@ -114,20 +118,60 @@ First deploy (Railway CLI 5.x):
 
 ```bash
 railway login
-railway init --name diagram-studio
-railway add --service diagram-studio
-railway up --service diagram-studio
-railway domain --port 8080 --service diagram-studio    # public *.up.railway.app URL
+railway init --name design-studio
+railway add --service design-studio
+railway up --service design-studio
+railway domain --port 8080 --service design-studio     # public *.up.railway.app URL
 ```
 
-Later updates: `railway up --service diagram-studio` (add `--detach` to skip the build logs).
-Custom domain: service **Settings → Networking** in the Railway dashboard, then a CNAME at your DNS.
+Later updates: `railway up --service design-studio` (add `--detach` to skip the build logs).
+
+### Custom domain (conectdesk.si)
+
+Added with:
+
+```bash
+railway domain conectdesk.si --port 8080 --service design-studio
+```
+
+The DNS for `conectdesk.si` is on **Cloudflare**. In Cloudflare → DNS → Records, add:
+
+| Type | Name | Content | Proxy |
+|---|---|---|---|
+| CNAME | `@` | `d7gao15q.up.railway.app` | **DNS only** (grey cloud) |
+| TXT | `_railway-verify` | `railway-verify=ca77899c0a1cb1f1c1a921e229738f4fab317f486fd9fe0b301dda6d70756ab5` | n/a |
+
+Keep the CNAME on "DNS only" until Railway shows the domain as verified and the certificate as issued;
+Cloudflare's proxy otherwise blocks Railway's certificate check. Cloudflare flattens a root CNAME
+automatically. Check progress with:
+
+```bash
+railway domain status 2fa5ad8f-db95-4699-a5dc-9029852790e7
+railway domain list --service design-studio
+```
+
+For `www.conectdesk.si` too, run `railway domain www.conectdesk.si --port 8080 --service design-studio`
+and add the CNAME it prints (Name `www`).
+
+### Railway config file
+
+Railway is retiring `railway.json` (Config as Code) on 2026-12-01 in favour of
+`.railway/railway.ts` (Infrastructure as Code). The new file is already generated with the same settings
+(Dockerfile build, `/api/health` check, the `conectdesk.si` domain). To switch the live service over:
+
+```bash
+railway config migrate cutover --service design-studio   # redeploys the service
+railway config plan                                      # preview
+railway config apply                                     # hand management to .railway/railway.ts
+```
+
+`railway config migrate undo` reverses the cutover. Delete `railway.json` after the switch.
 
 The Dockerfile already sets hosted mode, port 8080 and Python; `railway.json` sets the health check.
 Optionally link visitors to the desktop app:
 
 ```bash
-railway variable set DESKTOP_DOWNLOAD_URL=https://github.com/OWNER/diagram-studio/releases/latest
+railway variable set DESKTOP_DOWNLOAD_URL=https://github.com/OWNER/diagram-studio/releases/latest --service design-studio
 ```
 
 Don't set `ANTHROPIC_API_KEY` or other provider keys on the hosted service.
@@ -205,7 +249,8 @@ skills/codebase-diagram/   Project → System Model skill
 scripts/update-skill.mjs   Refresh the bundled skill from upstream
 scripts/install-linux.sh   Install / update / uninstall the desktop app for the current Linux user
 build/icon.svg|png, icons/ App icon and Linux icon sizes
-Dockerfile, railway.json   Website deployment
+Dockerfile                 Website image (hosted mode)
+railway.json, .railway/    Railway config (railway.ts replaces railway.json from 2026-12-01)
 .github/workflows/         Desktop installer builds
 ```
 
