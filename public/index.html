@@ -115,13 +115,14 @@
   </div>
 
   <!-- Settings -->
-  <dialog id="settings">
+  <dialog id="settings" aria-labelledby="settings-title" aria-describedby="settings-desc">
     <form method="dialog" class="dialog-body">
       <p class="eyebrow">Settings</p>
-      <h2>Model <em>provider</em></h2>
+      <h2 id="settings-title">Model <em>provider</em></h2>
+      <p class="sr-only" id="settings-desc">Choose the AI provider, API key and model. Save keeps changes; Cancel, Escape or the close button discards them.</p>
       <label class="field">
         <span>Provider</span>
-        <select id="provider"></select>
+        <select id="provider" autofocus></select>
       </label>
       <label class="field" id="base-url-field" hidden>
         <span>Server URL</span>
@@ -152,25 +153,32 @@
         </select>
       </label>
       <div class="dialog-actions">
-        <button class="btn btn-accent" value="save">Done</button>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button class="btn btn-accent" value="save">Save</button>
       </div>
     </form>
+    <button type="button" class="dialog-close" data-close aria-label="Close dialog" title="Close (Esc)">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </dialog>
 
   <!-- Codebase source picker -->
-  <dialog id="codebase-dialog">
+  <dialog id="codebase-dialog" aria-labelledby="codebase-title" aria-describedby="codebase-desc">
     <form method="dialog" class="dialog-body">
       <p class="eyebrow">Codebase</p>
-      <h2>Upload a <em>project</em></h2>
-      <p class="muted">Files are read in your browser. Dependencies, build output, binaries and secret files
+      <h2 id="codebase-title">Upload a <em>project</em></h2>
+      <p class="muted" id="codebase-desc">Files are read in your browser. Dependencies, build output, binaries and secret files
         (<code>.env</code>, keys) are skipped; the most informative files (manifests, docker/infra, entrypoints,
         routes, models) are sent for analysis.</p>
       <div class="entry">
-        <button type="button" class="entry-card" id="pick-folder"><span class="eyebrow">Folder</span><b>Choose folder</b></button>
+        <button type="button" class="entry-card" id="pick-folder" autofocus><span class="eyebrow">Folder</span><b>Choose folder</b></button>
         <button type="button" class="entry-card" id="pick-zip"><span class="eyebrow">Archive</span><b>Choose .zip</b></button>
       </div>
-      <div class="dialog-actions"><button class="btn">Cancel</button></div>
+      <div class="dialog-actions"><button type="button" class="btn" data-close>Cancel</button></div>
     </form>
+    <button type="button" class="dialog-close" data-close aria-label="Close dialog" title="Close (Esc)">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </dialog>
 
   <!-- Confirm / edit-text card (replaces the browser's confirm() and prompt()) -->
@@ -186,22 +194,28 @@
       <p class="muted" id="ask-body"></p>
       <textarea id="ask-input" rows="2" spellcheck="false" hidden></textarea>
       <div class="dialog-actions">
-        <button class="btn" value="cancel" id="ask-cancel">Cancel</button>
+        <button type="button" class="btn" data-close id="ask-cancel">Cancel</button>
         <button class="btn btn-accent" value="ok" id="ask-ok">OK</button>
       </div>
     </form>
+    <button type="button" class="dialog-close" data-close aria-label="Close dialog" title="Close (Esc)">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </dialog>
 
   <!-- Text viewer (source code / system model) -->
-  <dialog id="code-dialog" class="code-dialog">
+  <dialog id="code-dialog" class="code-dialog" aria-labelledby="code-eyebrow">
     <form method="dialog" class="dialog-body">
       <p class="eyebrow" id="code-eyebrow">Source</p>
-      <textarea id="code" readonly spellcheck="false"></textarea>
+      <textarea id="code" readonly spellcheck="false" aria-labelledby="code-eyebrow"></textarea>
       <div class="dialog-actions">
         <button type="button" class="btn" id="copy-code">Copy</button>
-        <button class="btn btn-accent">Close</button>
+        <button type="button" class="btn btn-accent" data-close>Close</button>
       </div>
     </form>
+    <button type="button" class="dialog-close" data-close aria-label="Close dialog" title="Close (Esc)">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </dialog>
 
   <script type="module" src="app.js"></script>

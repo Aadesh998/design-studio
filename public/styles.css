@@ -205,6 +205,15 @@ dialog {
   color: var(--text); background: var(--panel);
 }
 dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+dialog { max-height: calc(100vh - 32px); overflow: auto; overscroll-behavior: contain; }
+.dialog-close {
+  position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.dialog-close:hover { color: var(--text); background: var(--raised); border-color: var(--line-strong); }
+.dialog-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; color: var(--text); }
+.dialog-body > .eyebrow:first-child, .dialog-body > h2, .ask-head { padding-right: 40px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .dialog-body { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
 .dialog-body h2 { font: 400 30px var(--serif); letter-spacing: -0.01em; margin-top: -8px; }
 .field { display: flex; flex-direction: column; gap: 6px; }

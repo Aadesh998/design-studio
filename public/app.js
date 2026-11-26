@@ -311,7 +311,7 @@ function setStatus(text, busy = false) {
 function showText(title, text) {
   els.codeEyebrow.textContent = title;
   els.code.value = text;
-  els.codeDialog.showModal();
+  openDialog(els.codeDialog);
 }
 
 // ---------- Direct text editing on the canvas ----------
@@ -343,7 +343,7 @@ function ask({ eyebrow = "", title, body = "", input = null, confirmLabel = "OK"
   okBtn.className = `btn ${danger ? "btn-danger" : "btn-accent"}`;
   field.hidden = input === null;
   field.value = input ?? "";
-  d.returnValue = "cancel";
+  d.returnValue = "";
   return new Promise((resolve) => {
     const onKey = (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); d.close("ok"); }
@@ -354,7 +354,7 @@ function ask({ eyebrow = "", title, body = "", input = null, confirmLabel = "OK"
       const ok = d.returnValue === "ok";
       resolve(input === null ? ok : ok ? field.value : null);
     }, { once: true });
-    d.showModal();
+    openDialog(d);
     if (input !== null) { field.focus(); field.select(); }
     else (danger ? $("ask-cancel") : okBtn).focus(); // safe default for destructive actions
   });
@@ -544,7 +544,7 @@ async function submit({ fresh = false } = {}) {
   if (!prompt && !att) return;
   if (!prompt) prompt = att.kind === "codebase" ? "Analyze this codebase." : "Redraw this diagram in the design system.";
   if (!cur().model && !providerInfo()?.models?.length) {
-    els.settings.showModal();
+    openSettings();
     setStatus("Choose a model first");
     return;
   }
@@ -734,8 +734,20 @@ els.projectTitle.addEventListener("change", async () => {
 els.versions.addEventListener("change", () => selectVersion(els.versions.value));
 els.research.addEventListener("change", () => { settings.research = els.research.checked; persistSettings(); });
 
-els.openSettings.addEventListener("click", () => { fillSettingsForm(); els.settings.showModal(); });
-els.settings.addEventListener("close", readSettingsForm);
+els.openSettings.addEventListener("click", openSettings);
+els.settings.addEventListener("close", () => {
+  if (els.settings.returnValue === "save") {
+    readSettingsForm();
+    setStatus("Settings saved");
+  } else if (settingsSnapshot) {
+    // Cancel, Esc, the close button or a backdrop click discard everything changed in this session.
+    for (const k of Object.keys(settings)) delete settings[k];
+    Object.assign(settings, settingsSnapshot);
+    persistSettings();
+    renderProviderBadge();
+  }
+  settingsSnapshot = null;
+});
 els.provider.addEventListener("change", () => { readSettingsForm(); settings.provider = els.provider.value; fillSettingsForm(); });
 els.loadModels.addEventListener("click", async () => {
   readSettingsForm();
@@ -755,8 +767,8 @@ els.loadModels.addEventListener("click", async () => {
 els.importBtn.addEventListener("click", () => els.importInput.click());
 els.entryImport.addEventListener("click", () => els.importInput.click());
 els.importInput.addEventListener("change", () => handleImport(els.importInput.files[0]));
-els.codebaseBtn.addEventListener("click", () => els.codebaseDialog.showModal());
-els.entryCodebase.addEventListener("click", () => els.codebaseDialog.showModal());
+els.codebaseBtn.addEventListener("click", () => openDialog(els.codebaseDialog));
+els.entryCodebase.addEventListener("click", () => openDialog(els.codebaseDialog));
 els.pickFolder.addEventListener("click", () => els.folderInput.click());
 els.pickZip.addEventListener("click", () => els.zipInput.click());
 els.folderInput.addEventListener("change", () => {
@@ -804,6 +816,32 @@ els.openTab.addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob([currentHtml()], { type: "text/html" }));
   window.open(url, "_blank", "noopener");
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+});
+
+// ---------- Dialog behaviour shared by every <dialog> ----------
+// Open with a clean return value so Esc / × / backdrop read as "cancel".
+function openDialog(d) {
+  d.returnValue = "";
+  d.showModal();
+}
+let settingsSnapshot = null;
+function openSettings() {
+  settingsSnapshot = structuredClone(settings);
+  fillSettingsForm();
+  openDialog(els.settings);
+}
+document.querySelectorAll("dialog").forEach((d) => {
+  // × buttons and Cancel buttons carry data-close.
+  d.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) d.close("");
+  });
+  // Close on a click that starts and ends on the backdrop (not on a text-selection drag out of the card).
+  let pressedBackdrop = false;
+  d.addEventListener("pointerdown", (e) => (pressedBackdrop = e.target === d));
+  d.addEventListener("click", (e) => {
+    if (e.target === d && pressedBackdrop) d.close("");
+    pressedBackdrop = false;
+  });
 });
 
 // ---------- Boot ----------
