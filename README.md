@@ -23,6 +23,11 @@ greyscale-safe, standard UML notation, no in-figure title).
 
 ## Quick start
 
+```bash
+git clone https://github.com/Aadesh998/design-studio.git
+cd design-studio && npm install
+```
+
 | I want to… | Do this |
 |---|---|
 | Use it on Omarchy / Linux | `npm install && npm run install:linux`, then **Super + Space → Diagram Studio** |
@@ -159,6 +164,15 @@ Deploy with `railway up --service design-studio`. The service builds from the `D
 adds the `/api/health` check and restart policy. Railway's newer Infrastructure-as-Code setup
 (`.railway/railway.ts`) isn't used here, and nothing reads `railway.json` as a linked config file, so its
 Config-as-Code retirement doesn't affect deploys.
+
+The Dockerfile already sets hosted mode, port 8080 and Python. Optionally link website visitors to the
+desktop app:
+
+```bash
+railway variable set DESKTOP_DOWNLOAD_URL=https://github.com/Aadesh998/design-studio/releases/latest --service design-studio
+```
+
+Don't set `ANTHROPIC_API_KEY` or other provider keys on the hosted service.
 
 ## Features
 
