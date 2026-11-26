@@ -682,7 +682,8 @@ function renderPresets() {
 
 els.composer.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
 els.prompt.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
+  // Enter sends; Shift+Enter inserts a new line. Ignore Enter while an IME is composing text.
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
 });
 els.stop.addEventListener("click", () => state.controller?.abort());
 els.newProject.addEventListener("click", () => openProject(null));
