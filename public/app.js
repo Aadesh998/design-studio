@@ -70,10 +70,12 @@ function fillSettingsForm() {
   els.model.value = c.model || p?.models?.[0] || "";
   els.baseUrl.value = c.baseURL || (settings.provider === "ollama" ? p?.baseURL ?? "" : "");
   els.baseUrlField.hidden = !["ollama", "custom"].includes(settings.provider);
-  els.apiKeyField.hidden = settings.provider === "ollama";
+  els.apiKeyField.hidden = ["ollama", "claude-code"].includes(settings.provider);
   els.effortField.hidden = settings.provider !== "anthropic";
+  els.loadModels.hidden = settings.provider === "claude-code";
   els.modelOptions.replaceChildren(...(p?.models ?? []).map((m) => Object.assign(document.createElement("option"), { value: m })));
   els.modelHelp.textContent = {
+    "claude-code": "Checking Claude Code…",
     anthropic: "Claude models read the skill's references on demand and follow it most closely.",
     openai: "Use “Load models” to list what your key can use.",
     gemini: "Use a Gemini API key from Google AI Studio. “Load models” lists them.",
@@ -81,6 +83,28 @@ function fillSettingsForm() {
     ollama: "Runs on your machine. Pull a model first, e.g. ollama pull qwen2.5-coder:14b.",
     custom: "Model id as your server expects it.",
   }[settings.provider] ?? "";
+  if (settings.provider === "claude-code") checkClaudeCode();
+}
+
+// Shows whether the local Claude Code CLI is installed; sign-in itself happens in Claude Code, never here.
+async function checkClaudeCode(refresh = false) {
+  els.modelHelp.textContent = "Checking Claude Code…";
+  try {
+    const s = await (await fetch(`/api/claude-code/status${refresh ? "?refresh=1" : ""}`)).json();
+    if (settings.provider !== "claude-code") return;
+    els.modelHelp.replaceChildren(
+      s.installed
+        ? document.createTextNode(`Found ${s.version}. Uses the Claude account you signed in to in Claude Code; usage counts against your plan. No API key needed.`)
+        : document.createTextNode("Claude Code not found. Install it from claude.com/claude-code, run “claude” once in a terminal to sign in, then "),
+    );
+    if (!s.installed) {
+      const again = el("button", { type: "button", className: "link", textContent: "check again" });
+      again.addEventListener("click", () => checkClaudeCode(true));
+      els.modelHelp.append(again, document.createTextNode("."));
+    }
+  } catch {
+    els.modelHelp.textContent = "Couldn't check Claude Code.";
+  }
 }
 function readSettingsForm() {
   settings.provider = els.provider.value;
@@ -904,12 +928,25 @@ document.querySelectorAll("dialog").forEach((d) => {
 // ---------- Boot ----------
 loadSettings();
 renderPresets();
+let hadSavedProvider = false;
+try { hadSavedProvider = Boolean(JSON.parse(localStorage.getItem("ds.settings") || "{}").provider); } catch { /* ignore */ }
 try {
-  state.providers = await (await fetch("/api/providers")).json();
+  const info = await (await fetch("/api/providers")).json();
+  state.providers = info.providers ?? [];
+  state.mode = info.mode ?? "local";
+  state.python = info.python !== false;
+  state.desktopUrl = info.desktopUrl;
 } catch {
   state.providers = [];
 }
+// Desktop defaults to the user's own Claude subscription; the website never offers it.
+if (!hadSavedProvider && state.mode === "desktop") settings.provider = "claude-code";
+if (!state.providers.some((p) => p.id === settings.provider)) settings.provider = state.providers[0]?.id ?? "anthropic";
 els.provider.replaceChildren(...state.providers.map((p) => el("option", { value: p.id, textContent: p.label })));
+$("mode-note").hidden = state.mode !== "hosted";
+if (state.desktopUrl) $("desktop-link").href = state.desktopUrl;
+else $("desktop-link").removeAttribute("href");
+document.documentElement.dataset.mode = state.mode;
 renderProviderBadge();
 let last = null;
 try { last = localStorage.getItem("ds.lastProject"); } catch { /* ignore */ }

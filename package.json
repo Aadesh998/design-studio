@@ -1,15 +1,17 @@
 {
   "name": "diagram-studio",
   "version": "0.1.0",
-  "description": "Prompt-to-diagram studio built on the diagram-design skill",
-  "main": "index.js",
-  "directories": {
-    "lib": "lib"
-  },
+  "description": "Prompt-to-diagram studio: describe, import or upload a project and get editorial diagrams. Web and desktop.",
+  "main": "electron/main.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "start:hosted": "DS_MODE=hosted node server.js",
+    "desktop": "electron .",
+    "update-skill": "node scripts/update-skill.mjs",
+    "dist:linux": "electron-builder --linux AppImage deb pacman --publish never",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --arm64 --publish never"
   },
   "keywords": [],
   "type": "module",
@@ -18,5 +20,81 @@
     "express": "^5.3.0",
     "openai": "^7.65.0",
     "zod": "^4.6.7"
-  }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Diagram Studio",
+  "author": "Diagram Studio contributors",
+  "build": {
+    "appId": "dev.diagramstudio.app",
+    "productName": "Diagram Studio",
+    "artifactName": "Diagram-Studio-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "lib/**",
+      "public/**",
+      "server.js",
+      "package.json",
+      "skills/codebase-diagram/**",
+      "build/icon.png",
+      "!**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "skills/diagram-design",
+        "to": "diagram-design",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**"
+        ]
+      }
+    ],
+    "asar": true,
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "hardenedRuntime": true
+    },
+    "dmg": {
+      "title": "Diagram Studio"
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Graphics;Development",
+      "target": [
+        "AppImage",
+        "deb",
+        "pacman"
+      ],
+      "maintainer": "Diagram Studio contributors",
+      "synopsis": "Editorial diagrams from prompts, imports and project maps",
+      "executableName": "diagram-studio",
+      "syncDesktopName": true
+    }
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/OWNER/diagram-studio",
+  "desktopName": "diagram-studio.desktop"
 }

@@ -1,39 +1,94 @@
 # Diagram Studio
 
-A prompt box with a live canvas for the [diagram-design](https://github.com/cathrynlavery/diagram-design) skill.
-Describe a diagram in plain words. Claude draws it while you watch, the skill's own validators check it,
-and you can refine it by chatting and export it for a paper.
+Describe a diagram in plain words, import an existing one, or upload a project map, and watch an
+editorial diagram draw itself on a live canvas. Refine it by chatting, fix labels by hand, and export
+SVG, PNG, PDF or HTML for a paper, README or slide.
 
-**Three ways in:** describe a diagram, **import** an existing one (draw.io, Mermaid, Excalidraw, PlantUML,
-SVG/HTML, or a screenshot), or **upload a codebase** (folder or .zip) and get its system design.
-Works with **Claude, OpenAI, Google Gemini, OpenRouter (open-source models), Ollama (local models)** or any
-OpenAI-compatible server.
+It runs three ways from this one codebase:
 
-Built for researchers: UML (class, sequence, state), system architecture, method pipelines, ER models,
-algorithm flowcharts and project timelines, with a **research paper mode** that gives a white background,
-greyscale-safe styling, standard UML notation and no in-figure title (your LaTeX caption carries it).
+| | Website | Desktop app | Local (`npm start`) |
+|---|---|---|---|
+| For | Anyone, nothing to install | Anyone, Windows / macOS / Linux / Arch | Developers |
+| AI | Visitor's own API key | **Your Claude Pro/Max subscription** (via Claude Code) or an API key | Either |
+| Providers | Claude, OpenAI, Gemini, OpenRouter | All, plus Claude Code, Ollama, custom servers | All |
 
-## Run it
+Diagrams follow the [diagram-design](https://github.com/cathrynlavery/diagram-design) skill by Cathryn
+Lavery (MIT), bundled in `skills/diagram-design`. Built for researchers too: UML (class, sequence, state),
+architecture, method pipelines, ER models, flowcharts and timelines, with a **paper mode** (white,
+greyscale-safe, standard UML notation, no in-figure title).
 
-Requirements: Node 20+, Python 3 (for the validators), and a clone of `diagram-design` next to this folder.
+## Run locally
+
+Requirements: Node 20+ and Python 3 (for the diagram checks and imports).
 
 ```bash
-cd ~/Documents/diagram-studio
 npm install
 npm start            # → http://127.0.0.1:5173
 ```
 
-Open the page, click **Settings**, and paste an Anthropic API key (console.anthropic.com). The key stays in
-your browser and is sent to your local server with each request. Alternatively start the server with
-`ANTHROPIC_API_KEY=sk-ant-… npm start` and leave the field empty.
+Pick a provider in **Settings**. With Claude Code installed and signed in, choose
+**Claude Code (your subscription)** and no API key is needed.
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `SKILL_DIR` | `../diagram-design/skills/diagram-design` | Where the skill's `SKILL.md` lives |
-| `PORT` / `HOST` | `5173` / `127.0.0.1` | Server address (localhost only by default) |
-| `PYTHON` | `python3` | Interpreter for the validators |
+| `DS_MODE` | `local` | `local`, `hosted` (public website) or `desktop` (set by the app) |
+| `PORT` / `HOST` | `5173` / `127.0.0.1` | Server address. Hosted mode defaults to `0.0.0.0` |
+| `SKILL_DIR` | `skills/diagram-design` | Override the skill location |
+| `PYTHON` | auto (`python3`, `python`, `py -3`) | Interpreter for checks and imports |
+| `CLAUDE_CODE_PATH` | auto | Path to the `claude` CLI if it isn't on PATH |
+| `DESKTOP_DOWNLOAD_URL` | unset | Website only: link shown to visitors for the desktop app |
 
-`git pull` in the `diagram-design` folder updates the skill; restart the server to pick it up.
+## Desktop app
+
+```bash
+npm run desktop      # run it in development
+npm run dist:linux   # AppImage, .deb, Arch .pacman  → dist/
+npm run dist:mac     # .dmg + .zip, Intel and Apple Silicon (must run on macOS)
+npm run dist:win     # .exe installer, x64 and ARM (must run on Windows)
+```
+
+The **Desktop builds** GitHub Action builds all of them on GitHub's Mac, Windows and Linux machines.
+Run it from the Actions tab, or push a tag (`git tag v0.1.0 && git push --tags`) to publish a Release
+with every installer attached.
+
+Notes:
+- Building `.deb`/`.pacman` on Arch needs `sudo pacman -S libxcrypt-compat`. The AppImage needs nothing.
+- Builds are unsigned until you add signing secrets (see the workflow). macOS will say the app is from an
+  unidentified developer: right-click → Open, or `xattr -cr "/Applications/Diagram Studio.app"`. Windows
+  SmartScreen shows "More info → Run anyway".
+
+### Using a Claude subscription
+
+The desktop app (and local runs) can use the user's own **Claude Code** sign-in instead of an API key:
+
+1. Install Claude Code (claude.com/claude-code) and run `claude` once to sign in with a Pro/Max account.
+2. In Diagram Studio, Settings → **Claude Code (your subscription)**.
+
+The app runs the unmodified `claude` CLI in headless mode with only the Read tool (limited to the skill
+folder), and never sees, stores or forwards anyone's Claude credentials; each user's usage counts against
+their own plan. This option is never offered on the website: Anthropic doesn't allow routing other
+people's requests through subscription plans. See Anthropic's
+[legal and compliance notes](https://code.claude.com/docs/en/legal-and-compliance) before distributing
+widely, and don't use "Claude" or Anthropic branding in the product name.
+
+## Website (Railway)
+
+The repo ships a `Dockerfile` and `railway.json`, and runs in **hosted mode**:
+
+- every visitor brings their own API key (the server's environment keys are never used);
+- Claude Code, Ollama and custom server URLs are disabled, so the server can't be pointed at internal
+  addresses;
+- per-IP rate limits and request size caps; `/api/health` for health checks.
+
+```bash
+railway login
+railway init                 # or: railway link
+railway up                   # builds the Dockerfile and deploys
+railway domain               # get a *.up.railway.app URL, or add your own domain in the dashboard
+railway variables --set DESKTOP_DOWNLOAD_URL=https://github.com/OWNER/diagram-studio/releases/latest
+```
+
+Don't set `ANTHROPIC_API_KEY` or other provider keys on the hosted service.
 
 ## Features
 
@@ -41,77 +96,71 @@ your browser and is sent to your local server with each request. Alternatively s
 |---|---|
 | Prompt → diagram | Type or pick a preset. The diagram draws live on the canvas. |
 | Refine | Chat: "highlight the cache", "split into overview + detail". Every answer is a new version. |
-| Edit text by hand | **Edit text** on the toolbar, then double-click any label on the canvas. Saved as a new version. |
-| Import | **Import** or drag a file onto the page. draw.io / Mermaid / Excalidraw / PlantUML are parsed by the skill's extractors and redrawn; SVG/HTML load as-is for editing; images are read by the model and redrawn. |
-| Codebase → system design | **Codebase** → folder or .zip. Packed in the browser into a project map (tree + config files, no source code; skips `node_modules`, build output, binaries, `.env`/keys; redacts tokens). The `codebase-diagram` skill writes a System Model, then offers diagrams (architecture, folder tree, request flow, data model, deployment) as one-click buttons. |
-| Cheaper codebase input | Folder/zip uploads send only a **project map**: the tree + manifests/infra/README/schemas, never source code. **Save .md** downloads that map to review or edit. Upload a **.md** instead: a project map, README or ARCHITECTURE file is analyzed on its own; a `SYSTEM_MODEL.md` (e.g. written by Claude Code on your subscription) loads with **no AI call**. |
-| Providers | Settings → provider, key, model ("Load models" lists what your key can use). |
+| Edit text by hand | **Edit text**, then double-click any label on the canvas. Saved as a new version. |
+| Import | **Import** or drag a file in. draw.io / Mermaid / Excalidraw / PlantUML are parsed by the skill's extractors and redrawn; SVG/HTML load as-is; images are read by the model and redrawn. |
+| Project → system design | **Codebase** → folder or .zip is packed in the browser into a **project map** (tree + manifests, infra, README, schemas; never source code; secrets skipped and redacted). **Save .md** downloads it to review. Or upload a **.md**: a project map, README or ARCHITECTURE file is analyzed on its own; a `SYSTEM_MODEL.md` loads with **no AI call**. The `codebase-diagram` skill writes a System Model and offers one-click diagrams. |
 | Export | SVG (fonts embedded), PNG 3×, vector PDF, HTML. |
 
 ### Providers
 
-| Provider | Key | Notes |
-|---|---|---|
-| Anthropic (Claude) | console.anthropic.com | Default. Reads skill references on demand via a tool; best adherence to the design system. |
-| OpenAI | platform.openai.com | Any chat model your key has. |
-| Google Gemini | aistudio.google.com | Uses Gemini's OpenAI-compatible endpoint. |
-| OpenRouter | openrouter.ai | Hundreds of models incl. open-source (Llama, Qwen, DeepSeek, Mistral). |
-| Ollama | none | Local models: `ollama pull qwen2.5-coder:14b`, then pick it in Settings. Smaller models draw weaker layouts. |
-| Custom | optional | Any OpenAI-compatible URL (LM Studio, vLLM, Groq, Together, DeepSeek…). |
+| Provider | Where | Key | Notes |
+|---|---|---|---|
+| Claude Code (your subscription) | desktop, local | none | Uses the signed-in Claude Code CLI. |
+| Anthropic (Claude) | all | console.anthropic.com | Best adherence to the design system. |
+| OpenAI | all | platform.openai.com | Any chat model your key has. |
+| Google Gemini | all | aistudio.google.com | Gemini's OpenAI-compatible endpoint. |
+| OpenRouter | all | openrouter.ai | Open-source and hosted models (Llama, Qwen, DeepSeek, Mistral…). |
+| Ollama | desktop, local | none | Local models, e.g. `ollama pull qwen2.5-coder:14b`. |
+| Custom | desktop, local | optional | Any OpenAI-compatible URL (LM Studio, vLLM, Groq…). |
 
-Non-Claude providers don't get the file tool. A short routing call picks the diagram type, and the
-reference files are inlined instead.
+## Skills
 
-## The codebase-diagram skill
-
-`skills/codebase-diagram/SKILL.md` is a standalone Agent Skill. Studio uses it for analysis, and Claude
-Code can use it directly on a repository on disk:
+Both skills are standard Agent Skills and work in Claude Code directly:
 
 ```bash
-ln -s ~/Documents/diagram-studio/skills/codebase-diagram ~/.claude/skills/codebase-diagram
-ln -s ~/Documents/diagram-design/skills/diagram-design ~/.claude/skills/diagram-design
-# then in any repo, ask Claude Code: "diagram the architecture of this codebase"
+ln -s "$PWD/skills/diagram-design"   ~/.claude/skills/diagram-design
+ln -s "$PWD/skills/codebase-diagram" ~/.claude/skills/codebase-diagram
+# then, in any project: "write the system model for this codebase" → docs/SYSTEM_MODEL.md
+```
+
+`skills/diagram-design` is a copy of the upstream skill (see `skills/diagram-design/SOURCE.txt`).
+Pull upstream improvements with:
+
+```bash
+npm run update-skill           # latest upstream main
+npm run update-skill -- v2.7   # a specific tag or commit
+git diff --stat skills/diagram-design
 ```
 
 ## How it works
 
 ```
-Browser (public/)                         Server (server.js, lib/)                 Claude API
-prompt + current diagram  ── POST ──▶  build message (+ research rules)  ── stream ──▶  claude-opus-5-5
-live canvas  ◀── SSE: text/status ──  serve read_skill_file tool calls  ◀──────────  reads type-*.md + example
-                                       run self_check.py + verify_geometry.py
-                                       one automatic repair pass on findings
-history in IndexedDB  ◀── done ──────  final HTML
+Browser (public/)                     Server (lib/app.js)                          AI provider
+prompt + current diagram ── POST ──▶  build prompt (+ paper rules, imports,  ── ▶  Claude API (read_skill_file tool)
+live canvas ◀── SSE text/status ──    system model)                                 Claude Code CLI (Read tool)
+                                      run self_check.py + verify_geometry.py        OpenAI-compatible (references inlined)
+history in IndexedDB ◀── done ──      one automatic repair pass on findings
 ```
-
-- **System prompt**: `SKILL.md`, the style guide, connector primitives and the layout budget, cached across requests.
-- **On demand**: the model calls `read_skill_file` for the chosen type reference and example (path-restricted to the skill folder).
-- **Validation**: the skill's stdlib-only checkers run on every result. If they report problems, the findings go back to Claude once for a fix. Anything left over shows in the chat as "check findings".
-- **Edits**: each follow-up sends the selected version's HTML and your earlier prompts, so changes build on what is on the canvas.
-- **Exports** (in the browser): SVG with fonts embedded, PNG at 3×, vector PDF through the print dialog ("Save as PDF"), and the raw HTML.
-- **Refusals**: requests use server-side fallbacks (`fallbacks: "default"`), so a safety decline is retried on a fallback model automatically.
 
 ## Files
 
 ```
-server.js            Express server, /api/generate (Server-Sent Events)
-lib/skill.js         Loads the skill, system prompt, read_skill_file tool, research-mode rules
-lib/generate.js      Prompt assembly, provider dispatch, validate-and-repair
-lib/validate.js      Runs the skill's Python validators
-public/index.html    Layout: projects, chat, canvas
-public/app.js        UI logic and streaming client
-public/exporters.js  SVG / PNG / PDF / HTML export
-public/store.js      Projects and versions in IndexedDB
-public/codebase.js   Folder/zip packer for codebase uploads (ignore rules, secret redaction, file ranking)
-lib/providers.js     Provider list (Anthropic + OpenAI-compatible)
-lib/drivers/         claude.js (tool loop) and openai.js (OpenAI/Gemini/OpenRouter/Ollama/custom)
-lib/analyze.js       Codebase → System Model
-lib/imports.js       draw.io / Mermaid / Excalidraw / PlantUML → digest via the skill's extractors
-skills/codebase-diagram/SKILL.md   The codebase analysis skill
+server.js                  CLI entry (local / hosted)
+electron/main.js           Desktop app: starts the same server in desktop mode, opens a window
+lib/app.js                 HTTP app, modes, rate limits, localhost guard
+lib/mode.js                hosted / local / desktop
+lib/providers.js           Provider list and per-mode availability
+lib/drivers/               claude.js (API), claude-code.js (subscription CLI), openai.js (OpenAI-compatible)
+lib/generate.js            Prompt assembly, provider dispatch, validate-and-repair
+lib/analyze.js             Project map / Markdown → System Model
+lib/imports.js             draw.io / Mermaid / Excalidraw / PlantUML → digest
+lib/validate.js, python.js Skill checks; finds Python on every OS
+lib/skill.js               Loads the skill, system prompt, file tool, paper-mode rules
+public/                    The UI (index.html, app.js, styles.css, exporters.js, store.js, codebase.js)
+skills/diagram-design/     Bundled upstream skill (MIT)
+skills/codebase-diagram/   Project → System Model skill
+scripts/update-skill.mjs   Refresh the bundled skill from upstream
+build/icon.svg|png         App icon
+Dockerfile, railway.json   Website deployment
+.github/workflows/         Desktop installer builds
 ```
-
-## Before hosting it publicly
-
-This is built to run locally. To put it on the internet, add user accounts and rate limiting, serve it over
-HTTPS, and decide whether users bring their own key (current behaviour) or you pay for usage with a
-server-side key. Projects live only in each user's browser, so move them to a database for cross-device sync.

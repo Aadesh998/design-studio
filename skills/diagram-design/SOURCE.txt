@@ -1,0 +1,2 @@
+Copied from https://github.com/cathrynlavery/diagram-design @ b228c5d77794a84150fca41b22940bb316b1398d (MIT, (c) Cathryn Lavery).
+Update with: npm run update-skill

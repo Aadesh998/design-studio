@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- App icon: the Diagram Studio mark on a dark rounded tile (macOS-style safe area). -->
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="#151515"/>
+  <rect x="64.5" y="64.5" width="895" height="895" rx="199.5" fill="none" stroke="#ece6df" stroke-opacity="0.12"/>
+  <g transform="translate(232 232) scale(17.5)">
+    <rect x="3" y="3" width="12" height="12" rx="2.5" fill="#d4896a"/>
+    <path d="M15 9 H20.5 Q23 9 23 11.5 V17" fill="none" stroke="#ece6df" stroke-width="3" stroke-linecap="butt"/>
+    <rect x="17" y="17" width="12" height="12" rx="2.5" fill="#ece6df"/>
+  </g>
+</svg>

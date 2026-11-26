@@ -2,6 +2,6 @@
   <title id="ds-logo-title">Diagram Studio</title>
   <!-- Focal node (accent), elbow connector, second node: the product's grammar in three strokes. -->
   <rect x="3" y="3" width="12" height="12" rx="2.5" fill="#d4896a"/>
-  <path d="M15 9 H20.5 Q23 9 23 11.5 V17" fill="none" stroke="#ece6df" stroke-width="3" stroke-linecap="square"/>
+  <path d="M15 9 H20.5 Q23 9 23 11.5 V17" fill="none" stroke="#ece6df" stroke-width="3" stroke-linecap="butt"/>
   <rect x="17" y="17" width="12" height="12" rx="2.5" fill="#ece6df"/>
 </svg>

@@ -1,0 +1,9 @@
+node_modules
+dist
+build
+electron
+.git
+.github
+*.AppImage
+*.log
+.env

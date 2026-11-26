@@ -244,6 +244,12 @@ dialog { max-height: calc(100vh - 32px); overflow: auto; overscroll-behavior: co
 .btn-danger { background: var(--danger); border-color: var(--danger); color: #1a0f0c; font-weight: 600; }
 .btn-danger:hover:not(:disabled) { background: #f0a090; border-color: #f0a090; }
 .code-dialog { width: min(920px, 94vw); }
+.mode-note {
+  font-size: 12px; line-height: 1.5; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 8px 10px; background: var(--accent-tint);
+}
+.mode-note b { color: var(--text); font-weight: 500; }
+.mode-note a { color: var(--accent); }
 #codebase-dialog { width: min(560px, 94vw); }
 .entry-3 { grid-template-columns: repeat(3, 1fr); }
 .muted.small { font-size: 12px; }

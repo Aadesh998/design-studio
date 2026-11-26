@@ -2,6 +2,6 @@
   <title id="ds-logo-mono-title">Diagram Studio</title>
   <!-- One-color version: the focal node is solid, the second node is an outline. -->
   <rect x="3" y="3" width="12" height="12" rx="2.5" fill="currentColor"/>
-  <path d="M15 9 H20.5 Q23 9 23 11.5 V17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/>
+  <path d="M15 9 H20.5 Q23 9 23 11.5 V17" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="butt"/>
   <rect x="18.5" y="18.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="3"/>
 </svg>
