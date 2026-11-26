@@ -173,6 +173,25 @@
     </form>
   </dialog>
 
+  <!-- Confirm / edit-text card (replaces the browser's confirm() and prompt()) -->
+  <dialog id="ask-dialog" class="ask-dialog" aria-labelledby="ask-title" aria-describedby="ask-body">
+    <form method="dialog" class="dialog-body">
+      <div class="ask-head">
+        <span class="ask-icon" id="ask-icon" aria-hidden="true"></span>
+        <div>
+          <p class="eyebrow" id="ask-eyebrow"></p>
+          <h2 id="ask-title"></h2>
+        </div>
+      </div>
+      <p class="muted" id="ask-body"></p>
+      <textarea id="ask-input" rows="2" spellcheck="false" hidden></textarea>
+      <div class="dialog-actions">
+        <button class="btn" value="cancel" id="ask-cancel">Cancel</button>
+        <button class="btn btn-accent" value="ok" id="ask-ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Text viewer (source code / system model) -->
   <dialog id="code-dialog" class="code-dialog">
     <form method="dialog" class="dialog-body">

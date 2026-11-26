@@ -213,6 +213,27 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .row { display: flex; gap: 8px; }
 .row input { flex: 1; min-width: 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ask-dialog { width: min(420px, 92vw); }
+.ask-dialog[open] { animation: ask-in 0.16s ease-out; }
+.ask-dialog::backdrop { backdrop-filter: blur(2px); }
+@keyframes ask-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { .ask-dialog[open] { animation: none; } }
+.ask-head { display: flex; gap: 14px; align-items: flex-start; }
+.ask-head h2 { font-size: 26px; margin-top: 2px; line-height: 1.1; overflow-wrap: anywhere; }
+.ask-icon {
+  flex: none; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+  border: 1px solid var(--line-strong); color: var(--accent); background: var(--accent-tint); font: 600 16px var(--sans);
+}
+.ask-dialog.danger .ask-icon { color: var(--danger); background: rgba(229, 140, 122, 0.1); border-color: rgba(229, 140, 122, 0.4); }
+.ask-dialog .muted { font-size: 13px; margin-top: -4px; }
+.ask-dialog .muted:empty { display: none; }
+.ask-dialog textarea {
+  width: 100%; resize: vertical; min-height: 44px; border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 8px 10px; font: 14px/1.45 var(--sans); background: var(--bg); color: var(--text);
+}
+.ask-dialog textarea:focus { outline: none; border-color: var(--accent); }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #1a0f0c; font-weight: 600; }
+.btn-danger:hover:not(:disabled) { background: #f0a090; border-color: #f0a090; }
 .code-dialog { width: min(920px, 94vw); }
 .code-dialog textarea {
   width: 100%; height: 62vh; font: 12px/1.55 var(--mono); border: 1px solid var(--line-strong); border-radius: 6px;

@@ -122,7 +122,14 @@ async function renderProjects() {
       const del = Object.assign(document.createElement("button"), { className: "del", textContent: "×", title: "Delete" });
       del.addEventListener("click", async (e) => {
         e.stopPropagation();
-        if (!confirm(`Delete “${p.title}”? This can't be undone.`)) return;
+        const ok = await ask({
+          eyebrow: "Delete project",
+          title: `Delete “${p.title}”?`,
+          body: "Its versions and chat history will be removed from this browser. This can't be undone.",
+          confirmLabel: "Delete",
+          danger: true,
+        });
+        if (!ok) return;
         await deleteProject(p.id);
         if (p.id === state.project?.id) await openProject(null);
         else renderProjects();
@@ -313,11 +320,44 @@ function onCanvasDblClick(e) {
   if (!t) return;
   e.preventDefault();
   const target = t.tagName.toLowerCase() === "tspan" || t.children.length === 0 ? t : t;
-  const next = prompt("Edit text", target.textContent);
-  if (next === null || next === target.textContent) return;
-  target.textContent = next;
-  state.dirty = true;
-  setStatus("Unsaved text edits");
+  ask({ eyebrow: "Edit text", title: "Change label", input: target.textContent, confirmLabel: "Apply" }).then((next) => {
+    if (next === null || next === target.textContent) return;
+    target.textContent = next;
+    state.dirty = true;
+    setStatus("Unsaved text edits");
+  });
+}
+
+// Styled replacement for confirm()/prompt(). Resolves true/false, or the edited text (null on cancel) when `input` is given.
+function ask({ eyebrow = "", title, body = "", input = null, confirmLabel = "OK", cancelLabel = "Cancel", danger = false }) {
+  const d = $("ask-dialog");
+  const field = $("ask-input");
+  const okBtn = $("ask-ok");
+  d.classList.toggle("danger", danger);
+  $("ask-icon").textContent = danger ? "!" : input !== null ? "T" : "?";
+  $("ask-eyebrow").textContent = eyebrow;
+  $("ask-title").textContent = title;
+  $("ask-body").textContent = body;
+  $("ask-cancel").textContent = cancelLabel;
+  okBtn.textContent = confirmLabel;
+  okBtn.className = `btn ${danger ? "btn-danger" : "btn-accent"}`;
+  field.hidden = input === null;
+  field.value = input ?? "";
+  d.returnValue = "cancel";
+  return new Promise((resolve) => {
+    const onKey = (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); d.close("ok"); }
+    };
+    field.addEventListener("keydown", onKey);
+    d.addEventListener("close", () => {
+      field.removeEventListener("keydown", onKey);
+      const ok = d.returnValue === "ok";
+      resolve(input === null ? ok : ok ? field.value : null);
+    }, { once: true });
+    d.showModal();
+    if (input !== null) { field.focus(); field.select(); }
+    else (danger ? $("ask-cancel") : okBtn).focus(); // safe default for destructive actions
+  });
 }
 
 function startEditing() {
