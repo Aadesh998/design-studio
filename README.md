@@ -40,6 +40,20 @@ Pick a provider in **Settings**. With Claude Code installed and signed in, choos
 
 ## Desktop app
 
+### Omarchy / Arch / any Linux: install from source
+
+```bash
+npm install
+npm run install:linux     # builds, then installs for your user (no sudo, no FUSE)
+```
+
+Open it with **Super + Space → Diagram Studio** (Omarchy), from your app menu, or by running
+`diagram-studio`. It runs natively on Wayland/Hyprland, finds Claude Code and Python from your login
+shell, and defaults to **Claude Code (your subscription)**. Run `npm run install:linux` again after
+`git pull` to update; `npm run uninstall:linux` removes it (projects stay in `~/.config/Diagram Studio`).
+
+### Installers for every OS
+
 ```bash
 npm run desktop      # run it in development
 npm run dist:linux   # AppImage, .deb, Arch .pacman  → dist/

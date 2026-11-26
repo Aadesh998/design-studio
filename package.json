@@ -11,7 +11,9 @@
     "update-skill": "node scripts/update-skill.mjs",
     "dist:linux": "electron-builder --linux AppImage deb pacman --publish never",
     "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --publish never",
-    "dist:win": "electron-builder --win nsis --x64 --arm64 --publish never"
+    "dist:win": "electron-builder --win nsis --x64 --arm64 --publish never",
+    "install:linux": "bash scripts/install-linux.sh",
+    "uninstall:linux": "bash scripts/install-linux.sh --uninstall"
   },
   "keywords": [],
   "type": "module",
@@ -81,7 +83,7 @@
       "createDesktopShortcut": true
     },
     "linux": {
-      "icon": "build/icon.png",
+      "icon": "build/icons",
       "category": "Graphics;Development",
       "target": [
         "AppImage",
