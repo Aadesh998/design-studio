@@ -1,16 +1,20 @@
 import { listProjects, getProject, saveProject, deleteProject, newProject, newId } from "./store.js";
 import { exportSvg, exportPng, exportPdf, exportHtml } from "./exporters.js";
+import { packCodebase, entriesFromFileList, entriesFromZip } from "./codebase.js";
 
 const $ = (id) => document.getElementById(id);
-const els = {
-  projectList: $("project-list"), newProject: $("new-project"), title: $("project-title"),
-  messages: $("messages"), welcome: $("welcome"), presets: $("presets"),
-  composer: $("composer"), prompt: $("prompt"), research: $("research"), send: $("send"), stop: $("stop"),
-  versions: $("versions"), status: $("status"), preview: $("preview"), empty: $("empty"),
-  viewCode: $("view-code"), openTab: $("open-tab"),
-  settings: $("settings"), openSettings: $("open-settings"), apiKey: $("api-key"), model: $("model"), effort: $("effort"),
-  codeDialog: $("code-dialog"), code: $("code"), copyCode: $("copy-code"),
-};
+const els = Object.fromEntries(
+  [
+    "project-list", "new-project", "project-title", "messages", "welcome", "presets", "composer", "prompt", "research",
+    "send", "stop", "versions", "status", "preview", "empty", "view-code", "open-tab", "edit-labels", "edit-hint",
+    "edit-done", "settings", "open-settings", "provider", "provider-badge", "base-url", "base-url-field", "api-key",
+    "api-key-field", "key-help", "model", "model-options", "model-help", "load-models", "effort", "effort-field",
+    "code-dialog", "code", "code-eyebrow", "copy-code", "import-btn", "codebase-btn", "import-input", "folder-input",
+    "zip-input", "codebase-dialog", "pick-folder", "pick-zip", "entry-import", "entry-codebase", "attachment",
+    "attachment-kind", "attachment-name", "attachment-remove", "codebase-chip", "codebase-name", "view-model",
+    "drop-codebase",
+  ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)]),
+);
 
 const PRESETS = [
   { name: "UML class diagram", tag: "UML · CLASS",
@@ -19,10 +23,10 @@ const PRESETS = [
     text: "Sequence diagram: [Client] → [API Gateway] → [Auth Service] → [Database]. Show the [login request] happy path and an alt fragment for [invalid credentials]." },
   { name: "System architecture", tag: "ARCHITECTURE",
     text: "System architecture of [our proposed system]: [web client, API server, message queue, worker pool, PostgreSQL, object storage]. Highlight [the worker pool] as our contribution." },
-  { name: "Model / method pipeline", tag: "ML · PIPELINE",
+  { name: "Method pipeline", tag: "ML · PIPELINE",
     text: "Method overview figure: [input images] → [patch embedding] → [transformer encoder ×12] → [our adapter module] → [classification head]. Highlight [the adapter module]." },
   { name: "State machine", tag: "STATE",
-    text: "State machine for [a TCP connection]: states [CLOSED, LISTEN, SYN_RCVD, ESTABLISHED, FIN_WAIT, CLOSED], with transitions labelled by event/guard." },
+    text: "State machine for [a TCP connection]: states [CLOSED, LISTEN, SYN_RCVD, ESTABLISHED, FIN_WAIT], with transitions labelled by event/guard." },
   { name: "ER / data model", tag: "ER · SCHEMA",
     text: "ER diagram for [a university]: entities [Student, Course, Enrollment, Instructor] with primary keys, foreign keys and crow's-foot cardinalities." },
   { name: "Algorithm flowchart", tag: "FLOWCHART",
@@ -31,25 +35,80 @@ const PRESETS = [
     text: "Gantt chart of the research plan over [12 months]: [literature review M1–2, data collection M2–5, model development M4–8, experiments M7–10, writing M10–12]. Mark [submission deadline] as a milestone." },
 ];
 
-const state = { project: null, selected: null, busy: false, controller: null };
+const state = {
+  project: null,
+  selected: null,
+  busy: false,
+  controller: null,
+  attachment: null, // {kind:'import'|'image'|'codebase', ...}
+  providers: [],
+  editing: false,
+  dirty: false,
+};
 
-// ---------- Settings ----------
+// ---------- Settings (per-provider key/model/url) ----------
+const settings = {
+  provider: "anthropic", effort: "medium", research: true,
+  per: {}, // provider -> {key, model, baseURL}
+};
 function loadSettings() {
-  try {
-    els.apiKey.value = localStorage.getItem("ds.apiKey") || "";
-    els.model.value = localStorage.getItem("ds.model") || "claude-opus-5-5";
-    els.effort.value = localStorage.getItem("ds.effort") || "medium";
-    const r = localStorage.getItem("ds.research");
-    if (r !== null) els.research.checked = r === "1";
-  } catch { /* storage unavailable: defaults are fine */ }
+  try { Object.assign(settings, JSON.parse(localStorage.getItem("ds.settings") || "{}")); } catch { /* defaults */ }
+  els.research.checked = settings.research !== false;
+  els.effort.value = settings.effort || "medium";
 }
-function saveSettings() {
-  try {
-    localStorage.setItem("ds.apiKey", els.apiKey.value.trim());
-    localStorage.setItem("ds.model", els.model.value);
-    localStorage.setItem("ds.effort", els.effort.value);
-    localStorage.setItem("ds.research", els.research.checked ? "1" : "0");
-  } catch { /* ignore */ }
+function persistSettings() {
+  try { localStorage.setItem("ds.settings", JSON.stringify(settings)); } catch { /* ignore */ }
+}
+const cur = () => (settings.per[settings.provider] ??= {});
+const providerInfo = (id = settings.provider) => state.providers.find((p) => p.id === id);
+
+function fillSettingsForm() {
+  const p = providerInfo();
+  els.provider.value = settings.provider;
+  const c = cur();
+  els.apiKey.value = c.key || "";
+  els.model.value = c.model || p?.models?.[0] || "";
+  els.baseUrl.value = c.baseURL || (settings.provider === "ollama" ? p?.baseURL ?? "" : "");
+  els.baseUrlField.hidden = !["ollama", "custom"].includes(settings.provider);
+  els.apiKeyField.hidden = settings.provider === "ollama";
+  els.effortField.hidden = settings.provider !== "anthropic";
+  els.modelOptions.replaceChildren(...(p?.models ?? []).map((m) => Object.assign(document.createElement("option"), { value: m })));
+  els.modelHelp.textContent = {
+    anthropic: "Claude models read the skill's references on demand and follow it most closely.",
+    openai: "Use “Load models” to list what your key can use.",
+    gemini: "Use a Gemini API key from Google AI Studio. “Load models” lists them.",
+    openrouter: "Any model on OpenRouter, e.g. open-source Llama, Qwen, DeepSeek, Mistral.",
+    ollama: "Runs on your machine. Pull a model first, e.g. ollama pull qwen2.5-coder:14b.",
+    custom: "Model id as your server expects it.",
+  }[settings.provider] ?? "";
+}
+function readSettingsForm() {
+  settings.provider = els.provider.value;
+  const c = cur();
+  c.key = els.apiKey.value.trim();
+  c.model = els.model.value.trim();
+  if (!els.baseUrlField.hidden) c.baseURL = els.baseUrl.value.trim();
+  settings.effort = els.effort.value;
+  persistSettings();
+  renderProviderBadge();
+}
+function renderProviderBadge() {
+  const p = providerInfo();
+  els.providerBadge.textContent = `${p ? p.label.split(" (")[0] : settings.provider} · ${cur().model || p?.models?.[0] || "no model"}`;
+}
+function providerBody() {
+  const p = providerInfo();
+  return {
+    provider: settings.provider,
+    model: cur().model || p?.models?.[0] || "",
+    baseURL: cur().baseURL || "",
+    effort: settings.effort,
+  };
+}
+function authHeaders() {
+  const h = { "Content-Type": "application/json" };
+  if (cur().key) h["x-api-key"] = cur().key;
+  return h;
 }
 
 // ---------- Projects ----------
@@ -77,18 +136,29 @@ async function renderProjects() {
 
 async function openProject(id) {
   if (state.busy) return;
+  await finishEditing();
   state.project = (id && (await getProject(id))) || newProject();
   try { localStorage.setItem("ds.lastProject", state.project.id); } catch { /* ignore */ }
-  els.title.value = state.project.title;
-  const versions = versionsOf(state.project);
-  state.selected = versions.at(-1)?.id ?? null;
+  els.projectTitle.value = state.project.title;
+  state.selected = versionsOf(state.project).at(-1)?.id ?? null;
+  setAttachment(null);
+  renderAll();
+}
+
+function renderAll() {
   renderMessages();
   renderVersions();
   showVersion(state.selected);
   renderProjects();
+  renderCodebaseChip();
 }
 
 const versionsOf = (p) => p.messages.filter((m) => m.role === "assistant" && m.html);
+const el = (tag, props = {}, ...children) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...children.filter(Boolean));
+  return n;
+};
 
 // ---------- Messages ----------
 function renderMessages() {
@@ -99,37 +169,81 @@ function renderMessages() {
 }
 
 function renderMessage(m) {
-  const div = document.createElement("div");
-  div.className = `msg ${m.role}`;
   if (m.role === "user") {
-    div.textContent = m.text;
+    const div = el("div", { className: "msg user" });
+    if (m.attachmentLabel) div.append(el("span", { className: "eyebrow att", textContent: m.attachmentLabel }));
+    div.append(document.createTextNode(m.text));
     return div;
   }
-  if (m.id === state.selected) div.classList.add("current");
+  const div = el("div", { className: `msg assistant${m.id === state.selected ? " current" : ""}` });
   if (m.error) {
-    div.append(Object.assign(document.createElement("div"), { className: "error", textContent: m.error }));
+    div.append(el("div", { className: "error", textContent: m.error }));
     return div;
   }
-  div.append(Object.assign(document.createElement("div"), { className: "plan", textContent: m.plan || "Diagram ready." }));
-  const meta = Object.assign(document.createElement("div"), { className: "meta" });
+  if (m.kind === "analysis") return renderAnalysis(m, div);
+
+  div.append(el("div", { className: "plan", textContent: m.plan || "Diagram ready." }));
+  const meta = el("div", { className: "meta" });
   const n = versionsOf(state.project).findIndex((v) => v.id === m.id) + 1;
-  const ver = Object.assign(document.createElement("button"), { className: "chip", textContent: `Version ${n}`, title: "Show this version" });
+  const ver = el("button", { className: "chip", textContent: `Version ${n}`, title: "Show this version" });
   ver.addEventListener("click", () => selectVersion(m.id));
   meta.append(ver);
-  meta.append(
-    m.findings?.length
-      ? Object.assign(document.createElement("span"), { className: "chip warn", textContent: `${m.findings.length} check finding(s)` })
-      : Object.assign(document.createElement("span"), { className: "chip ok", textContent: "Checks passed" }),
-  );
-  if (m.repaired) meta.append(Object.assign(document.createElement("span"), { className: "chip", textContent: "Auto-fixed" }));
+  if (m.source === "import") meta.append(el("span", { className: "chip accent", textContent: "Imported as-is" }));
+  else if (m.source === "manual") meta.append(el("span", { className: "chip accent", textContent: "Edited by hand" }));
+  else {
+    meta.append(
+      m.findings?.length
+        ? el("span", { className: "chip warn", textContent: `${m.findings.length} check finding(s)` })
+        : el("span", { className: "chip ok", textContent: "Checks passed" }),
+    );
+    if (m.repaired) meta.append(el("span", { className: "chip", textContent: "Auto-fixed" }));
+    if (m.model) meta.append(el("span", { className: "chip", textContent: m.model }));
+  }
   div.append(meta);
   if (m.findings?.length) {
-    const d = document.createElement("details");
-    d.append(Object.assign(document.createElement("summary"), { textContent: "Validator output" }));
-    d.append(Object.assign(document.createElement("pre"), { textContent: m.findings.join("\n\n") }));
-    div.append(d);
+    div.append(el("details", {}, el("summary", { textContent: "Validator output" }), el("pre", { textContent: m.findings.join("\n\n") })));
   }
   return div;
+}
+
+function parseSuggestions(model) {
+  const section = model.split(/^##\s+Suggested diagrams\s*$/im)[1] ?? "";
+  return section
+    .split("\n")
+    .map((l) => l.match(/^\s*[-*]\s+(.+?)\s*::\s*(.+)$/))
+    .filter(Boolean)
+    .map((m) => ({ title: m[1].replace(/\*\*/g, ""), prompt: m[2].trim() }));
+}
+
+function renderAnalysis(m, div) {
+  const summary = (m.model.split(/^##\s+Summary\s*$/im)[1] ?? "").split(/^##\s/m)[0].trim();
+  div.append(el("div", { className: "plan" }, el("span", { className: "eyebrow", textContent: "System model" }), el("p", { textContent: summary || "Analysis complete." })));
+  const meta = el("div", { className: "meta" });
+  const view = el("button", { className: "chip", textContent: "View full model" });
+  view.addEventListener("click", () => showText("System model", m.model));
+  meta.append(view);
+  if (m.stats) meta.append(el("span", { className: "chip", textContent: `${m.stats.sent}/${m.stats.total} files read` }));
+  div.append(meta);
+  const suggestions = parseSuggestions(m.model);
+  if (suggestions.length) {
+    const list = el("div", { className: "suggestions" }, el("span", { className: "eyebrow", textContent: "Draw a diagram" }));
+    for (const s of suggestions) {
+      const b = el("button", { className: "suggestion", type: "button" }, document.createTextNode(s.title), el("small", { textContent: s.prompt }));
+      b.addEventListener("click", () => {
+        els.prompt.value = s.prompt;
+        submit({ fresh: true });
+      });
+      list.append(b);
+    }
+    div.append(list);
+  }
+  return div;
+}
+
+function renderCodebaseChip() {
+  const cb = state.project.codebase;
+  els.codebaseChip.hidden = !cb;
+  if (cb) els.codebaseName.textContent = cb.name;
 }
 
 // ---------- Canvas ----------
@@ -138,23 +252,21 @@ function renderVersions() {
   els.versions.disabled = versions.length === 0;
   els.versions.replaceChildren(
     ...(versions.length
-      ? versions.map((v, i) =>
-          Object.assign(document.createElement("option"), { value: v.id, textContent: `Version ${i + 1}`, selected: v.id === state.selected }))
-      : [Object.assign(document.createElement("option"), { textContent: "No versions yet" })]),
+      ? versions.map((v, i) => el("option", { value: v.id, textContent: `Version ${i + 1}`, selected: v.id === state.selected }))
+      : [el("option", { textContent: "No versions yet" })]),
   );
 }
 
-function selectVersion(id) {
+async function selectVersion(id) {
   if (state.busy) return;
+  await finishEditing();
   state.selected = id;
   renderVersions();
   renderMessages();
   showVersion(id);
 }
 
-function currentHtml() {
-  return state.project.messages.find((m) => m.id === state.selected)?.html ?? "";
-}
+const currentHtml = () => state.project.messages.find((m) => m.id === state.selected)?.html ?? "";
 
 function showVersion(id) {
   const html = state.project.messages.find((m) => m.id === id)?.html;
@@ -168,9 +280,9 @@ function setCanvasEnabled(on) {
   document.querySelectorAll("[data-export]").forEach((b) => (b.disabled = !on));
   els.viewCode.disabled = !on;
   els.openTab.disabled = !on;
+  els.editLabels.disabled = !on;
 }
 
-// Streams partial HTML into the iframe without reloading it, so the drawing builds up live.
 let livePending = null;
 let liveTimer = null;
 function livePreview(partial) {
@@ -180,8 +292,7 @@ function livePreview(partial) {
     liveTimer = null;
     const doc = els.preview.contentDocument;
     if (!doc?.documentElement || livePending == null) return;
-    const inner = livePending.replace(/^[\s\S]*?<html[^>]*>/i, "").replace(/<\/html>\s*$/i, "");
-    doc.documentElement.innerHTML = inner;
+    doc.documentElement.innerHTML = livePending.replace(/^[\s\S]*?<html[^>]*>/i, "").replace(/<\/html>\s*$/i, "");
   }, 300);
 }
 
@@ -190,138 +301,331 @@ function setStatus(text, busy = false) {
   els.status.classList.toggle("busy", busy);
 }
 
-// ---------- Generation ----------
-async function submit() {
-  const prompt = els.prompt.value.trim();
-  if (!prompt || state.busy) return;
-  saveSettings();
+function showText(title, text) {
+  els.codeEyebrow.textContent = title;
+  els.code.value = text;
+  els.codeDialog.showModal();
+}
 
-  const p = state.project;
-  const priorPrompts = p.messages.filter((m) => m.role === "user").map((m) => m.text);
-  const baseHtml = currentHtml();
-  if (p.messages.length === 0) {
-    p.title = prompt.replace(/\s+/g, " ").slice(0, 48) + (prompt.length > 48 ? "…" : "");
-    els.title.value = p.title;
+// ---------- Direct text editing on the canvas ----------
+function onCanvasDblClick(e) {
+  const t = e.target.closest?.("text, tspan, h1, h2, h3, p, span, td, th, li");
+  if (!t) return;
+  e.preventDefault();
+  const target = t.tagName.toLowerCase() === "tspan" || t.children.length === 0 ? t : t;
+  const next = prompt("Edit text", target.textContent);
+  if (next === null || next === target.textContent) return;
+  target.textContent = next;
+  state.dirty = true;
+  setStatus("Unsaved text edits");
+}
+
+function startEditing() {
+  const doc = els.preview.contentDocument;
+  if (!doc) return;
+  state.editing = true;
+  state.dirty = false;
+  els.editLabels.setAttribute("aria-pressed", "true");
+  els.editHint.hidden = false;
+  doc.addEventListener("dblclick", onCanvasDblClick);
+  const style = doc.createElement("style");
+  style.id = "ds-edit-style";
+  style.textContent = "text, tspan, h1, h2, h3, p, td, th, li { cursor: text; } text:hover, tspan:hover { fill-opacity: .7; }";
+  doc.head?.append(style);
+}
+
+async function finishEditing() {
+  if (!state.editing) return;
+  const doc = els.preview.contentDocument;
+  doc?.removeEventListener("dblclick", onCanvasDblClick);
+  doc?.getElementById("ds-edit-style")?.remove();
+  state.editing = false;
+  els.editLabels.setAttribute("aria-pressed", "false");
+  els.editHint.hidden = true;
+  if (state.dirty && doc) {
+    const html = "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
+    const msg = { id: newId(), role: "assistant", ts: Date.now(), html, plan: "Text edited directly on the canvas.", source: "manual" };
+    state.project.messages.push(msg);
+    state.selected = msg.id;
+    await saveProject(state.project);
+    state.dirty = false;
+    renderMessages();
+    renderVersions();
+    setStatus("Saved text edits as a new version");
+  } else setStatus("");
+}
+
+// ---------- Attachments: import & codebase ----------
+function setAttachment(att) {
+  state.attachment = att;
+  els.attachment.hidden = !att;
+  if (att) {
+    els.attachmentKind.textContent = att.kind === "codebase" ? "Codebase" : att.kind === "image" ? "Image" : `Import · ${att.format}`;
+    els.attachmentName.textContent = att.label;
   }
-  p.messages.push({ id: newId(), role: "user", text: prompt, ts: Date.now() });
-  await saveProject(p);
-  renderProjects();
-  els.prompt.value = "";
-  renderMessages();
+  els.send.textContent = att?.kind === "codebase" ? "Analyze" : "Generate";
+  els.prompt.placeholder =
+    att?.kind === "codebase"
+      ? "Optional focus, e.g. “the payment flow” or “for an ICSE paper figure”"
+      : att
+        ? "Optional instructions, e.g. “simplify to 7 nodes, highlight the cache”"
+        : "e.g. UML class diagram of a library system: Book, Member, Loan, Librarian…";
+}
 
-  // Live assistant bubble
-  const live = Object.assign(document.createElement("div"), { className: "msg assistant current" });
-  const liveLine = Object.assign(document.createElement("div"), { className: "live", textContent: "Thinking…" });
-  const thinking = document.createElement("details");
-  thinking.append(Object.assign(document.createElement("summary"), { textContent: "Reasoning" }));
-  const thinkingPre = document.createElement("pre");
-  thinking.append(thinkingPre);
-  thinking.hidden = true;
-  live.append(liveLine, thinking);
+const readAsBase64 = (file) =>
+  new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+
+function sanitizeMarkup(markup) {
+  // Imported SVG/HTML is shown in a sandbox without scripts; strip them anyway so exports stay clean.
+  return markup.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+}
+
+async function addImportedVersion(file, html) {
+  if (state.project.messages.length === 0) {
+    state.project.title = file.name.replace(/\.\w+$/, "");
+    els.projectTitle.value = state.project.title;
+  }
+  const msg = { id: newId(), role: "assistant", ts: Date.now(), html: sanitizeMarkup(html), plan: `Imported ${file.name}. Edit the text directly, or describe changes below.`, source: "import" };
+  state.project.messages.push(msg);
+  state.selected = msg.id;
+  await saveProject(state.project);
+  renderAll();
+}
+
+async function handleImport(file) {
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  try {
+    if (/\.(html?)$/.test(name)) {
+      await addImportedVersion(file, await file.text());
+      return;
+    }
+    if (/\.svg$/.test(name) && !/\.drawio\.svg$/.test(name)) {
+      const svg = await file.text();
+      const title = file.name.replace(/\.svg$/i, "").replace(/[<&]/g, "");
+      await addImportedVersion(
+        file,
+        `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>${title}</title>` +
+          `<style>body{margin:0;padding:2rem;background:#fff;display:flex;justify-content:center}svg{max-width:100%;height:auto}</style>` +
+          `</head><body>${svg.replace(/^<\?xml[^>]*>\s*/, "")}</body></html>`,
+      );
+      return;
+    }
+    if (/\.(png|jpe?g|webp|gif)$/.test(name) && !/\.drawio\.png$/.test(name)) {
+      if (file.size > 5 * 1024 * 1024) throw new Error("Image is larger than 5 MB.");
+      const media_type = file.type || (name.endsWith(".png") ? "image/png" : "image/jpeg");
+      setAttachment({ kind: "image", media_type, data: await readAsBase64(file), filename: file.name, label: file.name });
+      setStatus("Image attached. Press Generate to redraw it.");
+      return;
+    }
+    setStatus(`Reading ${file.name}…`, true);
+    const res = await fetch("/api/extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: file.name, data: await readAsBase64(file) }) });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || "Could not read the file.");
+    const nodes = out.digest.match(/nodes?\D{0,12}(\d+)/i)?.[1];
+    setAttachment({ kind: "import", format: out.format, digest: out.digest, filename: file.name, label: `${file.name}${nodes ? ` · ${nodes} nodes` : ""}` });
+    setStatus(`${out.format} diagram read. Press Generate to redraw it.`);
+  } catch (e) {
+    setStatus(`Import failed: ${e.message}`);
+  } finally {
+    els.importInput.value = "";
+  }
+}
+
+async function handleCodebase(entries, name) {
+  els.codebaseDialog.close();
+  if (!entries.length) return;
+  try {
+    setStatus("Packing codebase…", true);
+    const bundle = await packCodebase(name, entries, (m) => setStatus(m, true));
+    const s = bundle.stats;
+    const label = `${bundle.name} · ${s.sent} of ${s.total} files · ~${s.tokens < 1000 ? "<1" : Math.round(s.tokens / 1000)}k tokens`;
+    setAttachment({ kind: "codebase", bundle, label });
+    setStatus(s.skippedSecrets ? `Skipped ${s.skippedSecrets} secret file(s). Press Analyze.` : "Codebase ready. Press Analyze.");
+  } catch (e) {
+    setStatus(`Upload failed: ${e.message}`);
+  }
+}
+
+// ---------- Streaming requests ----------
+async function streamRequest(url, body, handlers) {
+  const res = await fetch(url, { method: "POST", headers: authHeaders(), signal: state.controller.signal, body: JSON.stringify(body) });
+  if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || `Server error ${res.status}`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let idx;
+    while ((idx = buffer.indexOf("\n\n")) !== -1) {
+      const raw = buffer.slice(0, idx);
+      buffer = buffer.slice(idx + 2);
+      const event = raw.match(/^event: (.+)$/m)?.[1];
+      const data = JSON.parse(raw.match(/^data: (.+)$/m)?.[1] ?? "{}");
+      handlers[event]?.(data);
+    }
+  }
+}
+
+function liveBubble() {
+  const live = el("div", { className: "msg assistant current" });
+  const line = el("div", { className: "live", textContent: "Thinking…" });
+  const pre = el("pre");
+  const thinking = el("details", { hidden: true }, el("summary", { textContent: "Reasoning" }), pre);
+  live.append(line, thinking);
   els.messages.append(live);
   els.messages.scrollTop = els.messages.scrollHeight;
+  return {
+    line,
+    think(d) { thinking.hidden = false; pre.textContent += d; },
+  };
+}
 
-  // Prepare a blank canvas document to stream into
+function setBusy(on) {
+  state.busy = on;
+  state.controller = on ? new AbortController() : null;
+  els.send.disabled = on;
+  els.stop.hidden = !on;
+  els.importBtn.disabled = on;
+  els.codebaseBtn.disabled = on;
+}
+
+async function submit({ fresh = false } = {}) {
+  if (state.busy) return;
+  await finishEditing();
+  const att = state.attachment;
+  let prompt = els.prompt.value.trim();
+  if (!prompt && !att) return;
+  if (!prompt) prompt = att.kind === "codebase" ? "Analyze this codebase." : "Redraw this diagram in the design system.";
+  if (!cur().model && !providerInfo()?.models?.length) {
+    els.settings.showModal();
+    setStatus("Choose a model first");
+    return;
+  }
+
+  const p = state.project;
+  const priorPrompts = p.messages.filter((m) => m.role === "user" && !m.analysis).map((m) => m.text);
+  const baseHtml = fresh || att?.kind === "image" || att?.kind === "import" || att?.kind === "codebase" ? "" : currentHtml();
+  if (p.messages.length === 0) {
+    const t = att ? att.label.split(" · ")[0] : prompt;
+    p.title = t.replace(/\s+/g, " ").slice(0, 48) + (t.length > 48 ? "…" : "");
+    els.projectTitle.value = p.title;
+  }
+  p.messages.push({ id: newId(), role: "user", text: prompt, ts: Date.now(), attachmentLabel: att?.label, analysis: att?.kind === "codebase" });
+  await saveProject(p);
+  els.prompt.value = "";
+  setAttachment(null);
+  renderMessages();
+  renderProjects();
+
+  const bubble = liveBubble();
+  setBusy(true);
+  setStatus("Thinking…", true);
+
+  try {
+    if (att?.kind === "codebase") await runAnalysis(att, prompt, bubble);
+    else await runGeneration({ prompt, priorPrompts, baseHtml, att }, bubble);
+  } finally {
+    setBusy(false);
+    await saveProject(p);
+    renderAll();
+  }
+}
+
+async function runAnalysis(att, prompt, bubble) {
+  let error = null;
+  let result = null;
+  let chars = 0;
+  try {
+    await streamRequest(
+      "/api/analyze",
+      { ...providerBody(), bundle: att.bundle, focus: prompt === "Analyze this codebase." ? "" : prompt },
+      {
+        status: (d) => { setStatus(d.message, true); bubble.line.textContent = d.message; },
+        thinking: (d) => bubble.think(d.delta),
+        text: (d) => { chars += d.delta.length; bubble.line.textContent = `Writing system model… ${(chars / 1024).toFixed(1)} KB`; setStatus("Writing system model…", true); },
+        done: (d) => (result = d),
+        error: (d) => (error = d.message),
+      },
+    );
+  } catch (e) {
+    error = e.name === "AbortError" ? "Stopped." : e.message;
+  }
+  const p = state.project;
+  if (result) {
+    p.messages.push({ id: newId(), role: "assistant", kind: "analysis", ts: Date.now(), model: result.model, stats: att.bundle.stats });
+    p.codebase = { name: att.bundle.name, model: result.model, tree: att.bundle.tree };
+    setStatus(`System model ready · ${formatUsage(result.usage)}`);
+  } else {
+    p.messages.push({ id: newId(), role: "assistant", ts: Date.now(), error: error || "No analysis returned." });
+    setStatus(error || "Failed");
+  }
+}
+
+async function runGeneration({ prompt, priorPrompts, baseHtml, att }, bubble) {
   els.empty.hidden = true;
   els.preview.hidden = false;
   els.preview.srcdoc = "<!doctype html><html><head></head><body></body></html>";
   setCanvasEnabled(false);
-
-  state.busy = true;
-  state.controller = new AbortController();
-  els.send.disabled = true;
-  els.stop.hidden = false;
-  setStatus("Thinking…", true);
 
   let text = "";
   let repaired = false;
   let result = null;
   let validation = null;
   let error = null;
-
-  const headers = { "Content-Type": "application/json" };
-  if (els.apiKey.value.trim()) headers["x-api-key"] = els.apiKey.value.trim();
+  const attachment =
+    att?.kind === "import" ? { kind: "import", format: att.format, filename: att.filename, digest: att.digest }
+      : att?.kind === "image" ? { kind: "image", media_type: att.media_type, data: att.data, filename: att.filename }
+        : null;
 
   try {
-    const res = await fetch("/api/generate", {
-      method: "POST",
-      headers,
-      signal: state.controller.signal,
-      body: JSON.stringify({
-        prompt, priorPrompts, currentHtml: baseHtml,
-        research: els.research.checked, model: els.model.value, effort: els.effort.value,
-      }),
-    });
-    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || `Server error ${res.status}`);
-
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += value;
-      let idx;
-      while ((idx = buffer.indexOf("\n\n")) !== -1) {
-        const raw = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-        const event = raw.match(/^event: (.+)$/m)?.[1];
-        const data = JSON.parse(raw.match(/^data: (.+)$/m)?.[1] ?? "{}");
-        switch (event) {
-          case "status":
-            setStatus(data.message, true);
-            liveLine.textContent = data.message;
-            break;
-          case "thinking":
-            thinking.hidden = false;
-            thinkingPre.textContent += data.delta;
-            break;
-          case "text": {
-            text += data.delta;
-            const start = text.lastIndexOf("```html");
-            if (start !== -1) {
-              const partial = text.slice(start + 7);
-              const kb = (partial.length / 1024).toFixed(1);
-              liveLine.textContent = `Drawing… ${kb} KB`;
-              setStatus("Drawing…", true);
-              livePreview(partial.replace(/```\s*$/, ""));
-            } else {
-              const plan = text.match(/Plan:\s*(.+)/)?.[1];
-              if (plan) liveLine.textContent = `Plan: ${plan}`;
-            }
-            break;
+    await streamRequest(
+      "/api/generate",
+      {
+        ...providerBody(),
+        prompt, priorPrompts, currentHtml: baseHtml, research: els.research.checked, attachment,
+        codebase: state.project.codebase ? { model: state.project.codebase.model, tree: state.project.codebase.tree } : null,
+      },
+      {
+        status: (d) => { setStatus(d.message, true); bubble.line.textContent = d.message; },
+        thinking: (d) => bubble.think(d.delta),
+        text: (d) => {
+          text += d.delta;
+          const start = text.lastIndexOf("```html");
+          const bare = start === -1 ? text.search(/<!doctype html|<html[\s>]/i) : -1;
+          if (start !== -1 || bare !== -1) {
+            const partial = start !== -1 ? text.slice(start + 7) : text.slice(bare);
+            bubble.line.textContent = `Drawing… ${(partial.length / 1024).toFixed(1)} KB`;
+            setStatus("Drawing…", true);
+            livePreview(partial.replace(/```\s*$/, ""));
+          } else {
+            const plan = text.match(/Plan:\**\s*(.+)/)?.[1];
+            if (plan) bubble.line.textContent = `Plan: ${plan}`;
           }
-          case "reset":
-            text = "";
-            break;
-          case "validation":
-            if (data.repairing) repaired = true;
-            else validation = data;
-            break;
-          case "done":
-            result = data;
-            break;
-          case "error":
-            error = data.message;
-            break;
-        }
-      }
-    }
+        },
+        reset: () => (text = ""),
+        validation: (d) => { if (d.repairing) repaired = true; else validation = d; },
+        done: (d) => (result = d),
+        error: (d) => (error = d.message),
+      },
+    );
   } catch (e) {
     error = e.name === "AbortError" ? "Stopped." : e.message;
   }
-
   clearTimeout(liveTimer);
   liveTimer = null;
-  state.busy = false;
-  state.controller = null;
-  els.send.disabled = false;
-  els.stop.hidden = true;
 
+  const p = state.project;
   if (result) {
     const msg = {
-      id: newId(), role: "assistant", ts: Date.now(), html: result.html, plan: result.plan,
-      model: result.model, usage: result.usage, repaired,
-      findings: validation?.findings ?? [],
+      id: newId(), role: "assistant", ts: Date.now(), html: result.html, plan: result.plan, model: result.model,
+      usage: result.usage, repaired: repaired || result.repaired, findings: validation?.findings ?? [],
     };
     p.messages.push(msg);
     state.selected = msg.id;
@@ -330,40 +634,15 @@ async function submit() {
     p.messages.push({ id: newId(), role: "assistant", ts: Date.now(), error: error || "No diagram returned." });
     setStatus(error || "Failed");
   }
-  await saveProject(p);
-  renderMessages();
-  renderVersions();
-  showVersion(state.selected);
-  renderProjects();
 }
 
 function formatUsage(u) {
   if (!u) return "";
   const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
-  return `${k(u.input_tokens + (u.cache_read_input_tokens || 0))} in / ${k(u.output_tokens)} out tokens`;
+  return `${k((u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0))} in / ${k(u.output_tokens ?? 0)} out tokens`;
 }
 
-// ---------- Wire up ----------
-function renderPresets() {
-  els.presets.replaceChildren(
-    ...PRESETS.map((p) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "preset";
-      b.innerHTML = `<b></b><small></small>`;
-      b.querySelector("b").textContent = p.name;
-      b.querySelector("small").textContent = p.tag;
-      b.addEventListener("click", () => {
-        els.prompt.value = p.text;
-        els.prompt.focus();
-        const s = p.text.indexOf("["), e = p.text.indexOf("]");
-        if (s !== -1) els.prompt.setSelectionRange(s, e + 1);
-      });
-      return b;
-    }),
-  );
-}
-
+// ---------- Exports ----------
 function slug() {
   const n = versionsOf(state.project).findIndex((v) => v.id === state.selected) + 1;
   const base = state.project.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "diagram";
@@ -371,6 +650,7 @@ function slug() {
 }
 
 async function runExport(kind) {
+  await finishEditing();
   const doc = els.preview.contentDocument;
   setStatus(`Exporting ${kind.toUpperCase()}…`, true);
   try {
@@ -384,22 +664,96 @@ async function runExport(kind) {
   }
 }
 
+// ---------- Wire up ----------
+function renderPresets() {
+  els.presets.replaceChildren(
+    ...PRESETS.map((p) => {
+      const b = el("button", { type: "button", className: "preset" }, el("small", { textContent: p.tag }), el("b", { textContent: p.name }));
+      b.addEventListener("click", () => {
+        els.prompt.value = p.text;
+        els.prompt.focus();
+        const s = p.text.indexOf("["), e = p.text.indexOf("]");
+        if (s !== -1) els.prompt.setSelectionRange(s, e + 1);
+      });
+      return b;
+    }),
+  );
+}
+
 els.composer.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
 els.prompt.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
 });
 els.stop.addEventListener("click", () => state.controller?.abort());
 els.newProject.addEventListener("click", () => openProject(null));
-els.title.addEventListener("change", async () => {
-  state.project.title = els.title.value.trim() || "Untitled diagram";
+els.projectTitle.addEventListener("change", async () => {
+  state.project.title = els.projectTitle.value.trim() || "Untitled diagram";
   if (state.project.messages.length) { await saveProject(state.project); renderProjects(); }
 });
 els.versions.addEventListener("change", () => selectVersion(els.versions.value));
-els.research.addEventListener("change", saveSettings);
-els.openSettings.addEventListener("click", () => els.settings.showModal());
-els.settings.addEventListener("close", saveSettings);
+els.research.addEventListener("change", () => { settings.research = els.research.checked; persistSettings(); });
+
+els.openSettings.addEventListener("click", () => { fillSettingsForm(); els.settings.showModal(); });
+els.settings.addEventListener("close", readSettingsForm);
+els.provider.addEventListener("change", () => { readSettingsForm(); settings.provider = els.provider.value; fillSettingsForm(); });
+els.loadModels.addEventListener("click", async () => {
+  readSettingsForm();
+  els.modelHelp.textContent = "Loading…";
+  try {
+    const res = await fetch("/api/models", { method: "POST", headers: authHeaders(), body: JSON.stringify(providerBody()) });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error);
+    els.modelOptions.replaceChildren(...out.models.map((m) => el("option", { value: m })));
+    els.modelHelp.textContent = `${out.models.length} models available. Start typing to filter.`;
+    if (!els.model.value && out.models.length) els.model.value = out.models[0];
+  } catch (e) {
+    els.modelHelp.textContent = e.message;
+  }
+});
+
+els.importBtn.addEventListener("click", () => els.importInput.click());
+els.entryImport.addEventListener("click", () => els.importInput.click());
+els.importInput.addEventListener("change", () => handleImport(els.importInput.files[0]));
+els.codebaseBtn.addEventListener("click", () => els.codebaseDialog.showModal());
+els.entryCodebase.addEventListener("click", () => els.codebaseDialog.showModal());
+els.pickFolder.addEventListener("click", () => els.folderInput.click());
+els.pickZip.addEventListener("click", () => els.zipInput.click());
+els.folderInput.addEventListener("change", () => {
+  handleCodebase(entriesFromFileList(els.folderInput.files), "");
+  els.folderInput.value = "";
+});
+els.zipInput.addEventListener("change", async () => {
+  const f = els.zipInput.files[0];
+  els.zipInput.value = "";
+  if (!f) return;
+  try {
+    setStatus("Opening zip…", true);
+    await handleCodebase(await entriesFromZip(f), f.name.replace(/\.zip$/i, ""));
+  } catch (e) {
+    els.codebaseDialog.close();
+    setStatus(`Upload failed: ${e.message}`);
+  }
+});
+els.attachmentRemove.addEventListener("click", () => { setAttachment(null); setStatus(""); });
+els.viewModel.addEventListener("click", () => showText("System model", state.project.codebase?.model ?? ""));
+els.dropCodebase.addEventListener("click", async () => {
+  delete state.project.codebase;
+  await saveProject(state.project);
+  renderCodebaseChip();
+});
+
+// Drag-and-drop a diagram file anywhere on the page.
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer?.files?.[0];
+  if (f && !state.busy) handleImport(f);
+});
+
+els.editLabels.addEventListener("click", () => (state.editing ? finishEditing() : startEditing()));
+els.editDone.addEventListener("click", finishEditing);
 document.querySelectorAll("[data-export]").forEach((b) => b.addEventListener("click", () => runExport(b.dataset.export)));
-els.viewCode.addEventListener("click", () => { els.code.value = currentHtml(); els.codeDialog.showModal(); });
+els.viewCode.addEventListener("click", () => showText("Source", currentHtml()));
 els.copyCode.addEventListener("click", async () => {
   await navigator.clipboard.writeText(els.code.value);
   els.copyCode.textContent = "Copied";
@@ -411,8 +765,16 @@ els.openTab.addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 });
 
+// ---------- Boot ----------
 loadSettings();
 renderPresets();
+try {
+  state.providers = await (await fetch("/api/providers")).json();
+} catch {
+  state.providers = [];
+}
+els.provider.replaceChildren(...state.providers.map((p) => el("option", { value: p.id, textContent: p.label })));
+renderProviderBadge();
 let last = null;
 try { last = localStorage.getItem("ds.lastProject"); } catch { /* ignore */ }
 openProject(last);

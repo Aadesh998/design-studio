@@ -4,52 +4,85 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diagram Studio</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect x=%222%22 y=%222%22 width=%2212%22 height=%2212%22 rx=%222%22 fill=%22%23f6e6e0%22 stroke=%22%23bf4520%22 stroke-width=%221.5%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app">
     <!-- Projects sidebar -->
-    <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-name">Diagram Studio</span>
-      </div>
-      <button class="btn btn-primary btn-block" id="new-project">+ New diagram</button>
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Diagram Studio home">
+        <img src="logo.svg" alt="" width="26" height="26">
+        <span class="wordmark">Diagram <em>Studio</em></span>
+      </a>
+      <button class="btn btn-accent btn-block" id="new-project">+ New diagram</button>
       <p class="eyebrow">Projects</p>
       <ul class="project-list" id="project-list"></ul>
-      <button class="btn btn-ghost btn-block settings-btn" id="open-settings">Settings</button>
+      <div class="sidebar-foot">
+        <span class="eyebrow provider-badge" id="provider-badge"></span>
+        <button class="btn btn-block" id="open-settings">Settings</button>
+      </div>
     </aside>
 
     <!-- Chat / prompt column -->
     <section class="chat">
       <header class="chat-head">
         <input class="project-title" id="project-title" value="Untitled diagram" aria-label="Project title">
+        <div class="context-chip" id="codebase-chip" hidden>
+          <span class="eyebrow">Codebase</span>
+          <span id="codebase-name"></span>
+          <button class="link" id="view-model">View model</button>
+          <button class="link" id="drop-codebase" title="Remove codebase context">Remove</button>
+        </div>
       </header>
 
       <div class="messages" id="messages">
         <div class="welcome" id="welcome">
-          <h1>Describe a diagram.</h1>
-          <p>Plain words are enough. Pick a starting point or type your own, then refine it by chatting:
-             <em>“make the encoder the focal node”</em>, <em>“add a cache between API and DB”</em>.</p>
+          <p class="eyebrow">Prompt · Import · Codebase</p>
+          <h1>Diagrams your reviewers <em>won’t hate.</em></h1>
+          <p class="lede">Describe a system, import an existing diagram, or upload a codebase. Then refine it by chatting.</p>
+          <div class="entry">
+            <button type="button" class="entry-card" id="entry-import">
+              <span class="eyebrow">Import</span>
+              <b>Existing diagram</b>
+              <small>draw.io · Mermaid · Excalidraw · PlantUML · SVG · PNG</small>
+            </button>
+            <button type="button" class="entry-card" id="entry-codebase">
+              <span class="eyebrow">Codebase</span>
+              <b>Folder or .zip</b>
+              <small>System model → architecture, flows, data, folders</small>
+            </button>
+          </div>
+          <p class="eyebrow presets-label">Or start from</p>
           <div class="presets" id="presets"></div>
         </div>
       </div>
 
       <form class="composer" id="composer">
-        <textarea id="prompt" rows="4" placeholder="e.g. UML class diagram of a library system: Book, Member, Loan, Librarian…" required></textarea>
+        <div class="attachment" id="attachment" hidden>
+          <span class="eyebrow" id="attachment-kind"></span>
+          <span class="attachment-name" id="attachment-name"></span>
+          <button type="button" class="link" id="attachment-remove" aria-label="Remove attachment">×</button>
+        </div>
+        <textarea id="prompt" rows="3" placeholder="e.g. UML class diagram of a library system: Book, Member, Loan, Librarian…"></textarea>
         <div class="composer-row">
+          <button type="button" class="btn btn-sm" id="import-btn" title="Import a diagram file or image">Import</button>
+          <button type="button" class="btn btn-sm" id="codebase-btn" title="Upload a project folder or .zip">Codebase</button>
           <label class="toggle" title="White background, greyscale-safe, standard UML notation, no in-figure title">
             <input type="checkbox" id="research" checked>
-            <span>Research paper mode</span>
+            <span>Paper mode</span>
           </label>
           <span class="spacer"></span>
-          <button type="button" class="btn btn-ghost" id="stop" hidden>Stop</button>
-          <button type="submit" class="btn btn-primary" id="send">Generate <kbd>Ctrl ↵</kbd></button>
+          <button type="button" class="btn btn-sm" id="stop" hidden>Stop</button>
+          <button type="submit" class="btn btn-accent" id="send">Generate</button>
         </div>
       </form>
+      <input type="file" id="import-input" hidden
+        accept=".drawio,.xml,.png,.jpg,.jpeg,.webp,.gif,.svg,.html,.htm,.mmd,.mermaid,.md,.markdown,.txt,.excalidraw,.json,.puml,.plantuml,.pu,.iuml">
+      <input type="file" id="folder-input" hidden webkitdirectory multiple>
+      <input type="file" id="zip-input" hidden accept=".zip">
     </section>
 
     <!-- Live canvas -->
@@ -57,20 +90,24 @@
       <div class="toolbar">
         <select id="versions" aria-label="Version" disabled><option>No versions yet</option></select>
         <span class="status" id="status" aria-live="polite"></span>
-        <span class="spacer"></span>
+        <button class="btn btn-sm" id="edit-labels" disabled aria-pressed="false" title="Double-click any text on the canvas to edit it">Edit text</button>
         <div class="btn-group" role="group" aria-label="Export">
-          <button class="btn btn-ghost" data-export="svg" disabled>SVG</button>
-          <button class="btn btn-ghost" data-export="png" disabled>PNG</button>
-          <button class="btn btn-ghost" data-export="pdf" disabled>PDF</button>
-          <button class="btn btn-ghost" data-export="html" disabled>HTML</button>
+          <button class="btn btn-sm" data-export="svg" disabled>SVG</button>
+          <button class="btn btn-sm" data-export="png" disabled>PNG</button>
+          <button class="btn btn-sm" data-export="pdf" disabled>PDF</button>
+          <button class="btn btn-sm" data-export="html" disabled>HTML</button>
         </div>
-        <button class="btn btn-ghost" id="view-code" disabled title="View source">&lt;/&gt;</button>
-        <button class="btn btn-ghost" id="open-tab" disabled title="Open in new tab">↗</button>
+        <button class="btn btn-sm" id="view-code" disabled title="View source">&lt;/&gt;</button>
+        <button class="btn btn-sm" id="open-tab" disabled title="Open in new tab">↗</button>
+      </div>
+      <div class="edit-hint" id="edit-hint" hidden>
+        Double-click any text in the diagram to change it. <button class="link" id="edit-done">Done editing</button>
       </div>
       <div class="stage">
         <div class="empty" id="empty">
+          <img src="logo.svg" alt="" width="40" height="40" class="empty-mark">
           <p class="eyebrow">Live canvas</p>
-          <p>Your diagram appears here as it's drawn.</p>
+          <p class="empty-title">Your diagram appears here <em>as it’s drawn.</em></p>
         </div>
         <iframe id="preview" title="Diagram preview" sandbox="allow-same-origin" hidden></iframe>
       </div>
@@ -80,43 +117,70 @@
   <!-- Settings -->
   <dialog id="settings">
     <form method="dialog" class="dialog-body">
-      <h2>Settings</h2>
+      <p class="eyebrow">Settings</p>
+      <h2>Model <em>provider</em></h2>
       <label class="field">
-        <span>Anthropic API key</span>
-        <input type="password" id="api-key" placeholder="sk-ant-…" autocomplete="off">
-        <small>Stored only in this browser and sent to your local Studio server per request.
-          Leave empty to use <code>ANTHROPIC_API_KEY</code> from the server. Get one at console.anthropic.com.</small>
+        <span>Provider</span>
+        <select id="provider"></select>
       </label>
-      <label class="field">
+      <label class="field" id="base-url-field" hidden>
+        <span>Server URL</span>
+        <input type="url" id="base-url" placeholder="http://127.0.0.1:11434/v1">
+        <small>Any OpenAI-compatible endpoint: Ollama, LM Studio, vLLM, Together, Groq, DeepSeek…</small>
+      </label>
+      <label class="field" id="api-key-field">
+        <span>API key</span>
+        <input type="password" id="api-key" placeholder="Paste your key" autocomplete="off">
+        <small id="key-help">Stored only in this browser, one key per provider, and sent to your local Studio server with each request.</small>
+      </label>
+      <div class="field">
         <span>Model</span>
-        <select id="model">
-          <option value="claude-opus-5-5">Claude Opus 5.5 — best quality</option>
-          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 — faster, cheaper</option>
-        </select>
-      </label>
-      <label class="field">
+        <div class="row">
+          <input id="model" list="model-options" placeholder="model id" autocomplete="off">
+          <button type="button" class="btn btn-sm" id="load-models">Load models</button>
+        </div>
+        <datalist id="model-options"></datalist>
+        <small id="model-help"></small>
+      </div>
+      <label class="field" id="effort-field">
         <span>Effort</span>
         <select id="effort">
-          <option value="low">Low — quickest</option>
-          <option value="medium" selected>Medium — balanced</option>
-          <option value="high">High — more careful layout</option>
-          <option value="xhigh">Extra high — slowest</option>
+          <option value="low">Low: quickest</option>
+          <option value="medium" selected>Medium: balanced</option>
+          <option value="high">High: more careful layout</option>
+          <option value="xhigh">Extra high: slowest</option>
         </select>
       </label>
       <div class="dialog-actions">
-        <button class="btn btn-primary" value="save">Done</button>
+        <button class="btn btn-accent" value="save">Done</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Source viewer -->
+  <!-- Codebase source picker -->
+  <dialog id="codebase-dialog">
+    <form method="dialog" class="dialog-body">
+      <p class="eyebrow">Codebase</p>
+      <h2>Upload a <em>project</em></h2>
+      <p class="muted">Files are read in your browser. Dependencies, build output, binaries and secret files
+        (<code>.env</code>, keys) are skipped; the most informative files (manifests, docker/infra, entrypoints,
+        routes, models) are sent for analysis.</p>
+      <div class="entry">
+        <button type="button" class="entry-card" id="pick-folder"><span class="eyebrow">Folder</span><b>Choose folder</b></button>
+        <button type="button" class="entry-card" id="pick-zip"><span class="eyebrow">Archive</span><b>Choose .zip</b></button>
+      </div>
+      <div class="dialog-actions"><button class="btn">Cancel</button></div>
+    </form>
+  </dialog>
+
+  <!-- Text viewer (source code / system model) -->
   <dialog id="code-dialog" class="code-dialog">
     <form method="dialog" class="dialog-body">
-      <h2>Source</h2>
+      <p class="eyebrow" id="code-eyebrow">Source</p>
       <textarea id="code" readonly spellcheck="false"></textarea>
       <div class="dialog-actions">
-        <button type="button" class="btn btn-ghost" id="copy-code">Copy</button>
-        <button class="btn btn-primary">Close</button>
+        <button type="button" class="btn" id="copy-code">Copy</button>
+        <button class="btn btn-accent">Close</button>
       </div>
     </form>
   </dialog>

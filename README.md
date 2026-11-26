@@ -4,6 +4,11 @@ A prompt box with a live canvas for the [diagram-design](https://github.com/cath
 Describe a diagram in plain words. Claude draws it while you watch, the skill's own validators check it,
 and you can refine it by chatting and export it for a paper.
 
+**Three ways in:** describe a diagram, **import** an existing one (draw.io, Mermaid, Excalidraw, PlantUML,
+SVG/HTML, or a screenshot), or **upload a codebase** (folder or .zip) and get its system design.
+Works with **Claude, OpenAI, Google Gemini, OpenRouter (open-source models), Ollama (local models)** or any
+OpenAI-compatible server.
+
 Built for researchers: UML (class, sequence, state), system architecture, method pipelines, ER models,
 algorithm flowcharts and project timelines, with a **research paper mode** that gives a white background,
 greyscale-safe styling, standard UML notation and no in-figure title (your LaTeX caption carries it).
@@ -30,6 +35,43 @@ your browser and is sent to your local server with each request. Alternatively s
 
 `git pull` in the `diagram-design` folder updates the skill; restart the server to pick it up.
 
+## Features
+
+| Feature | How |
+|---|---|
+| Prompt → diagram | Type or pick a preset. The diagram draws live on the canvas. |
+| Refine | Chat: "highlight the cache", "split into overview + detail". Every answer is a new version. |
+| Edit text by hand | **Edit text** on the toolbar, then double-click any label on the canvas. Saved as a new version. |
+| Import | **Import** or drag a file onto the page. draw.io / Mermaid / Excalidraw / PlantUML are parsed by the skill's extractors and redrawn; SVG/HTML load as-is for editing; images are read by the model and redrawn. |
+| Codebase → system design | **Codebase** → folder or .zip. Packed in the browser (skips `node_modules`, build output, binaries, `.env`/keys; redacts tokens). The `codebase-diagram` skill writes a System Model, then offers diagrams (architecture, folder tree, request flow, data model, deployment) as one-click buttons. |
+| Providers | Settings → provider, key, model ("Load models" lists what your key can use). |
+| Export | SVG (fonts embedded), PNG 3×, vector PDF, HTML. |
+
+### Providers
+
+| Provider | Key | Notes |
+|---|---|---|
+| Anthropic (Claude) | console.anthropic.com | Default. Reads skill references on demand via a tool; best adherence to the design system. |
+| OpenAI | platform.openai.com | Any chat model your key has. |
+| Google Gemini | aistudio.google.com | Uses Gemini's OpenAI-compatible endpoint. |
+| OpenRouter | openrouter.ai | Hundreds of models incl. open-source (Llama, Qwen, DeepSeek, Mistral). |
+| Ollama | none | Local models: `ollama pull qwen2.5-coder:14b`, then pick it in Settings. Smaller models draw weaker layouts. |
+| Custom | optional | Any OpenAI-compatible URL (LM Studio, vLLM, Groq, Together, DeepSeek…). |
+
+Non-Claude providers don't get the file tool. A short routing call picks the diagram type, and the
+reference files are inlined instead.
+
+## The codebase-diagram skill
+
+`skills/codebase-diagram/SKILL.md` is a standalone Agent Skill. Studio uses it for analysis, and Claude
+Code can use it directly on a repository on disk:
+
+```bash
+ln -s ~/Documents/diagram-studio/skills/codebase-diagram ~/.claude/skills/codebase-diagram
+ln -s ~/Documents/diagram-design/skills/diagram-design ~/.claude/skills/diagram-design
+# then in any repo, ask Claude Code: "diagram the architecture of this codebase"
+```
+
 ## How it works
 
 ```
@@ -53,12 +95,18 @@ history in IndexedDB  ◀── done ──────  final HTML
 ```
 server.js            Express server, /api/generate (Server-Sent Events)
 lib/skill.js         Loads the skill, system prompt, read_skill_file tool, research-mode rules
-lib/generate.js      Streaming tool loop, HTML extraction, validate-and-repair
+lib/generate.js      Prompt assembly, provider dispatch, validate-and-repair
 lib/validate.js      Runs the skill's Python validators
 public/index.html    Layout: projects, chat, canvas
 public/app.js        UI logic and streaming client
 public/exporters.js  SVG / PNG / PDF / HTML export
 public/store.js      Projects and versions in IndexedDB
+public/codebase.js   Folder/zip packer for codebase uploads (ignore rules, secret redaction, file ranking)
+lib/providers.js     Provider list (Anthropic + OpenAI-compatible)
+lib/drivers/         claude.js (tool loop) and openai.js (OpenAI/Gemini/OpenRouter/Ollama/custom)
+lib/analyze.js       Codebase → System Model
+lib/imports.js       draw.io / Mermaid / Excalidraw / PlantUML → digest via the skill's extractors
+skills/codebase-diagram/SKILL.md   The codebase analysis skill
 ```
 
 ## Before hosting it publicly
