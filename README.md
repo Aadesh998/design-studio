@@ -1,8 +1,12 @@
 # Diagram Studio
 
-Describe a diagram in plain words, import an existing one, or upload a project map, and watch an
+Chat about what you want to show, import an existing diagram, or upload a project map, and watch an
 editorial diagram draw itself on a live canvas. Refine it by chatting, fix labels by hand, and export
 SVG, PNG, PDF or HTML for a paper, README or slide.
+
+It talks before it draws: a greeting or a vague request gets a short reply and a few specific
+questions (what system, which parts, which diagram type). It starts drawing once it knows enough,
+and states any assumptions it made.
 
 It runs three ways from this one codebase:
 
@@ -16,6 +20,18 @@ Diagrams follow the [diagram-design](https://github.com/cathrynlavery/diagram-de
 Lavery (MIT), bundled in `skills/diagram-design`. Built for researchers too: UML (class, sequence, state),
 architecture, method pipelines, ER models, flowcharts and timelines, with a **paper mode** (white,
 greyscale-safe, standard UML notation, no in-figure title).
+
+## Quick start
+
+| I want to… | Do this |
+|---|---|
+| Use it on Omarchy / Linux | `npm install && npm run install:linux`, then **Super + Space → Diagram Studio** |
+| Use it in a browser on my machine | `npm install && npm start`, open http://127.0.0.1:5173 |
+| Put it online | Deploy to Railway (see [Website](#website-railway)) |
+| Get Windows / macOS installers | Run the **Desktop builds** GitHub Action (see [Installers](#installers-for-every-os)) |
+
+Then: **Settings** → pick a provider (Claude Code with your subscription needs no key), type what you
+want to show, press **Enter**. **Shift+Enter** adds a new line.
 
 ## Run locally
 
@@ -94,12 +110,24 @@ The repo ships a `Dockerfile` and `railway.json`, and runs in **hosted mode**:
   addresses;
 - per-IP rate limits and request size caps; `/api/health` for health checks.
 
+First deploy (Railway CLI 5.x):
+
 ```bash
 railway login
-railway init                 # or: railway link
-railway up                   # builds the Dockerfile and deploys
-railway domain               # get a *.up.railway.app URL, or add your own domain in the dashboard
-railway variables --set DESKTOP_DOWNLOAD_URL=https://github.com/OWNER/diagram-studio/releases/latest
+railway init --name diagram-studio
+railway add --service diagram-studio
+railway up --service diagram-studio
+railway domain --port 8080 --service diagram-studio    # public *.up.railway.app URL
+```
+
+Later updates: `railway up --service diagram-studio` (add `--detach` to skip the build logs).
+Custom domain: service **Settings → Networking** in the Railway dashboard, then a CNAME at your DNS.
+
+The Dockerfile already sets hosted mode, port 8080 and Python; `railway.json` sets the health check.
+Optionally link visitors to the desktop app:
+
+```bash
+railway variable set DESKTOP_DOWNLOAD_URL=https://github.com/OWNER/diagram-studio/releases/latest
 ```
 
 Don't set `ANTHROPIC_API_KEY` or other provider keys on the hosted service.
@@ -108,6 +136,7 @@ Don't set `ANTHROPIC_API_KEY` or other provider keys on the hosted service.
 
 | Feature | How |
 |---|---|
+| Conversation first | Greetings and questions get a chat reply; vague requests get up to three specific questions. Only real drawing requests touch the canvas. |
 | Prompt → diagram | Type or pick a preset. The diagram draws live on the canvas. |
 | Refine | Chat: "highlight the cache", "split into overview + detail". Every answer is a new version. |
 | Edit text by hand | **Edit text**, then double-click any label on the canvas. Saved as a new version. |
@@ -170,11 +199,17 @@ lib/analyze.js             Project map / Markdown → System Model
 lib/imports.js             draw.io / Mermaid / Excalidraw / PlantUML → digest
 lib/validate.js, python.js Skill checks; finds Python on every OS
 lib/skill.js               Loads the skill, system prompt, file tool, paper-mode rules
-public/                    The UI (index.html, app.js, styles.css, exporters.js, store.js, codebase.js)
+public/                    The UI (index.html, app.js, styles.css, exporters.js, store.js, codebase.js, logos)
 skills/diagram-design/     Bundled upstream skill (MIT)
 skills/codebase-diagram/   Project → System Model skill
 scripts/update-skill.mjs   Refresh the bundled skill from upstream
-build/icon.svg|png         App icon
+scripts/install-linux.sh   Install / update / uninstall the desktop app for the current Linux user
+build/icon.svg|png, icons/ App icon and Linux icon sizes
 Dockerfile, railway.json   Website deployment
 .github/workflows/         Desktop installer builds
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). `skills/diagram-design` is © Cathryn Lavery, MIT
+([upstream](https://github.com/cathrynlavery/diagram-design)); its license ships in that folder.
