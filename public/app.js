@@ -212,6 +212,12 @@ function renderMessage(m) {
     return div;
   }
   if (m.kind === "analysis") return renderAnalysis(m, div);
+  if (m.kind === "chat") {
+    div.classList.remove("current");
+    div.classList.add("chat-reply");
+    div.textContent = m.text;
+    return div;
+  }
 
   div.append(el("div", { className: "plan", textContent: m.plan || "Diagram ready." }));
   const meta = el("div", { className: "meta" });
@@ -428,7 +434,7 @@ function setAttachment(att) {
     els.attachmentName.textContent = att.label;
   }
   els.attachmentSave.hidden = !(att?.kind === "codebase" && att.bundle?.mode !== "markdown");
-  els.send.textContent = att?.kind === "codebase" ? "Analyze" : "Generate";
+  els.send.textContent = att?.kind === "codebase" ? "Analyze" : att ? "Redraw" : "Send";
   els.prompt.placeholder =
     att?.kind === "codebase"
       ? "Optional focus, e.g. “the payment flow” or “for an ICSE paper figure”"
@@ -582,14 +588,21 @@ async function streamRequest(url, body, handlers) {
 function liveBubble() {
   const live = el("div", { className: "msg assistant current" });
   const line = el("div", { className: "live", textContent: "Thinking…" });
+  const reply = el("div", { className: "live-reply", hidden: true });
   const pre = el("pre");
   const thinking = el("details", { hidden: true }, el("summary", { textContent: "Reasoning" }), pre);
-  live.append(line, thinking);
+  live.append(line, reply, thinking);
   els.messages.append(live);
   els.messages.scrollTop = els.messages.scrollHeight;
   return {
     line,
     think(d) { thinking.hidden = false; pre.textContent += d; },
+    reply(t) {
+      line.hidden = true;
+      reply.hidden = false;
+      reply.textContent = t;
+      els.messages.scrollTop = els.messages.scrollHeight;
+    },
   };
 }
 
@@ -616,11 +629,11 @@ async function submit({ fresh = false } = {}) {
   }
 
   const p = state.project;
-  const priorPrompts = p.messages.filter((m) => m.role === "user" && !m.analysis).map((m) => m.text);
+  const history = conversationHistory(p);
   const baseHtml = fresh || att?.kind === "image" || att?.kind === "import" || att?.kind === "codebase" ? "" : currentHtml();
-  if (p.messages.length === 0) {
-    const t = att ? att.label.split(" · ")[0] : prompt;
-    p.title = t.replace(/\s+/g, " ").slice(0, 48) + (t.length > 48 ? "…" : "");
+  // Name the project after an attached file right away; chat-only projects get named by their first diagram.
+  if (p.messages.length === 0 && att && !p.titleEdited) {
+    p.title = att.label.split(" · ")[0].slice(0, 48);
     els.projectTitle.value = p.title;
   }
   p.messages.push({ id: newId(), role: "user", text: prompt, ts: Date.now(), attachmentLabel: att?.label, analysis: att?.kind === "codebase" });
@@ -636,7 +649,7 @@ async function submit({ fresh = false } = {}) {
 
   try {
     if (att?.kind === "codebase") await runAnalysis(att, prompt, bubble);
-    else await runGeneration({ prompt, priorPrompts, baseHtml, att }, bubble);
+    else await runGeneration({ prompt, history, baseHtml, att }, bubble);
   } finally {
     setBusy(false);
     await saveProject(p);
@@ -674,11 +687,31 @@ async function runAnalysis(att, prompt, bubble) {
   }
 }
 
-async function runGeneration({ prompt, priorPrompts, baseHtml, att }, bubble) {
-  els.empty.hidden = true;
-  els.preview.hidden = false;
-  els.preview.srcdoc = "<!doctype html><html><head></head><body></body></html>";
-  setCanvasEnabled(false);
+// The recent conversation, so the model understands answers to its own questions.
+function conversationHistory(p) {
+  return p.messages
+    .map((m) => {
+      if (m.role === "user") return { role: "user", text: m.text };
+      if (m.error) return null;
+      if (m.kind === "chat") return { role: "assistant", text: m.text };
+      if (m.kind === "analysis") return { role: "assistant", text: "Analyzed the uploaded project and wrote a System Model." };
+      if (m.html) return { role: "assistant", text: `Drew a diagram. ${m.plan ?? ""}`.trim() };
+      return null;
+    })
+    .filter(Boolean)
+    .slice(-12);
+}
+
+async function runGeneration({ prompt, history, baseHtml, att }, bubble) {
+  // The canvas keeps the current diagram until a new drawing actually starts streaming.
+  let drawing = false;
+  const startDrawing = () => {
+    drawing = true;
+    els.empty.hidden = true;
+    els.preview.hidden = false;
+    els.preview.srcdoc = "<!doctype html><html><head></head><body></body></html>";
+    setCanvasEnabled(false);
+  };
 
   let text = "";
   let repaired = false;
@@ -695,7 +728,7 @@ async function runGeneration({ prompt, priorPrompts, baseHtml, att }, bubble) {
       "/api/generate",
       {
         ...providerBody(),
-        prompt, priorPrompts, currentHtml: baseHtml, research: els.research.checked, attachment,
+        prompt, history, currentHtml: baseHtml, research: els.research.checked, attachment,
         codebase: state.project.codebase ? { model: state.project.codebase.model, tree: state.project.codebase.tree } : null,
       },
       {
@@ -706,13 +739,15 @@ async function runGeneration({ prompt, priorPrompts, baseHtml, att }, bubble) {
           const start = text.lastIndexOf("```html");
           const bare = start === -1 ? text.search(/<!doctype html|<html[\s>]/i) : -1;
           if (start !== -1 || bare !== -1) {
+            if (!drawing) startDrawing();
             const partial = start !== -1 ? text.slice(start + 7) : text.slice(bare);
             bubble.line.textContent = `Drawing… ${(partial.length / 1024).toFixed(1)} KB`;
             setStatus("Drawing…", true);
             livePreview(partial.replace(/```\s*$/, ""));
           } else {
             const plan = text.match(/Plan:\**\s*(.+)/)?.[1];
-            if (plan) bubble.line.textContent = `Plan: ${plan}`;
+            // Not drawing (yet): show the reply as it streams, like a chat.
+            bubble.reply(plan ? `Plan: ${plan}` : text);
           }
         },
         reset: () => (text = ""),
@@ -728,13 +763,20 @@ async function runGeneration({ prompt, priorPrompts, baseHtml, att }, bubble) {
   liveTimer = null;
 
   const p = state.project;
-  if (result) {
+  if (result?.chat) {
+    p.messages.push({ id: newId(), role: "assistant", kind: "chat", ts: Date.now(), text: result.chat, model: result.model });
+    setStatus("");
+  } else if (result) {
     const msg = {
       id: newId(), role: "assistant", ts: Date.now(), html: result.html, plan: result.plan, model: result.model,
       usage: result.usage, repaired: repaired || result.repaired, findings: validation?.findings ?? [],
     };
     p.messages.push(msg);
     state.selected = msg.id;
+    if (!p.titleEdited && versionsOf(p).length === 1) {
+      const t = (result.html.match(/<title>([^<]+)<\/title>/i)?.[1] ?? "").split(" · ")[0].trim();
+      if (t) { p.title = t.slice(0, 60); els.projectTitle.value = p.title; }
+    }
     setStatus(`Done · ${formatUsage(result.usage)}`);
   } else {
     p.messages.push({ id: newId(), role: "assistant", ts: Date.now(), error: error || "No diagram returned." });
@@ -795,6 +837,7 @@ els.stop.addEventListener("click", () => state.controller?.abort());
 els.newProject.addEventListener("click", () => openProject(null));
 els.projectTitle.addEventListener("change", async () => {
   state.project.title = els.projectTitle.value.trim() || "Untitled diagram";
+  state.project.titleEdited = true;
   if (state.project.messages.length) { await saveProject(state.project); renderProjects(); }
 });
 els.versions.addEventListener("change", () => selectVersion(els.versions.value));

@@ -138,6 +138,8 @@ button.chip:hover { border-color: var(--accent); color: var(--accent); }
 .chip.warn { color: var(--warn); border-color: rgba(224, 176, 114, 0.35); }
 .chip.accent { color: var(--accent); border-color: rgba(212, 137, 106, 0.45); }
 .msg .error { color: var(--danger); }
+.msg.chat-reply, .live-reply { white-space: pre-wrap; color: var(--text); }
+.msg.chat-reply { border-left-color: var(--line-strong); }
 .msg .live { color: var(--soft); font: 11px var(--mono); }
 .msg details { margin-top: 8px; color: var(--soft); font-size: 12px; }
 .msg details summary { cursor: pointer; font: 10px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
