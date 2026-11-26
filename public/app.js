@@ -1,5 +1,6 @@
 import { listProjects, getProject, saveProject, deleteProject, newProject, newId } from "./store.js";
 import { exportSvg, exportPng, exportPdf, exportHtml } from "./exporters.js";
+import { StepTracker, renderStepSummary } from "./steps.js";
 import { packCodebase, entriesFromFileList, entriesFromZip, bundleToMarkdown, bundleFromMarkdown } from "./codebase.js";
 
 const $ = (id) => document.getElementById(id);
@@ -200,6 +201,13 @@ function renderMessages() {
 }
 
 function renderMessage(m) {
+  const div = renderMessageBody(m);
+  const summary = m.role === "assistant" ? renderStepSummary(m.steps) : null;
+  if (summary) div.append(summary);
+  return div;
+}
+
+function renderMessageBody(m) {
   if (m.role === "user") {
     const div = el("div", { className: "msg user" });
     if (m.attachmentLabel) div.append(el("span", { className: "eyebrow att", textContent: m.attachmentLabel }));
@@ -587,22 +595,23 @@ async function streamRequest(url, body, handlers) {
 
 function liveBubble() {
   const live = el("div", { className: "msg assistant current" });
-  const line = el("div", { className: "live", textContent: "Thinking…" });
   const reply = el("div", { className: "live-reply", hidden: true });
   const pre = el("pre");
   const thinking = el("details", { hidden: true }, el("summary", { textContent: "Reasoning" }), pre);
-  live.append(line, reply, thinking);
   els.messages.append(live);
-  els.messages.scrollTop = els.messages.scrollHeight;
+  const steps = new StepTracker(live, { onChange: (t) => t && setStatus(t, true) });
+  live.append(reply, thinking);
+  const scroll = () => (els.messages.scrollTop = els.messages.scrollHeight);
+  scroll();
   return {
-    line,
+    steps,
     think(d) { thinking.hidden = false; pre.textContent += d; },
     reply(t) {
-      line.hidden = true;
-      reply.hidden = false;
+      reply.hidden = !t;
       reply.textContent = t;
-      els.messages.scrollTop = els.messages.scrollHeight;
+      scroll();
     },
+    scroll,
   };
 }
 
@@ -661,14 +670,24 @@ async function runAnalysis(att, prompt, bubble) {
   let error = null;
   let result = null;
   let chars = 0;
+  const st = bubble.steps;
+  const s = att.bundle.stats;
+  st.start("send", "Sending your project", { detail: att.bundle.mode === "markdown" ? "Markdown file" : `Project map: ${s.sent} of ${s.total} files, no source code`, progress: 10 });
   try {
     await streamRequest(
       "/api/analyze",
       { ...providerBody(), bundle: att.bundle, focus: prompt === "Analyze this codebase." ? "" : prompt },
       {
-        status: (d) => { setStatus(d.message, true); bubble.line.textContent = d.message; },
+        status: (d) => {
+          if (/^Reading/.test(d.message)) st.start("read", "Reading your project", { detail: "Finding components, data stores and how they connect", progress: 25 });
+        },
         thinking: (d) => bubble.think(d.delta),
-        text: (d) => { chars += d.delta.length; bubble.line.textContent = `Writing system model… ${(chars / 1024).toFixed(1)} KB`; setStatus("Writing system model…", true); },
+        text: (d) => {
+          chars += d.delta.length;
+          if (st.activeId !== "write") st.start("write", "Writing the system model", { progress: 45 });
+          st.detail(`${(chars / 1024).toFixed(1)} KB written`);
+          st.progress(45 + Math.min(50, (chars / 6000) * 50));
+        },
         done: (d) => (result = d),
         error: (d) => (error = d.message),
       },
@@ -676,13 +695,16 @@ async function runAnalysis(att, prompt, bubble) {
   } catch (e) {
     error = e.name === "AbortError" ? "Stopped." : e.message;
   }
+  if (result) st.finish("Pick a diagram below");
+  else st.fail(error || "No analysis returned.");
+  const steps = st.summary();
   const p = state.project;
   if (result) {
-    p.messages.push({ id: newId(), role: "assistant", kind: "analysis", ts: Date.now(), model: result.model, stats: att.bundle.stats });
+    p.messages.push({ id: newId(), role: "assistant", kind: "analysis", ts: Date.now(), model: result.model, stats: att.bundle.stats, steps });
     p.codebase = { name: att.bundle.name, model: result.model, tree: att.bundle.tree };
     setStatus(`System model ready · ${formatUsage(result.usage)}`);
   } else {
-    p.messages.push({ id: newId(), role: "assistant", ts: Date.now(), error: error || "No analysis returned." });
+    p.messages.push({ id: newId(), role: "assistant", ts: Date.now(), error: error || "No analysis returned.", steps });
     setStatus(error || "Failed");
   }
 }
@@ -723,6 +745,19 @@ async function runGeneration({ prompt, history, baseHtml, att }, bubble) {
       : att?.kind === "image" ? { kind: "image", media_type: att.media_type, data: att.data, filename: att.filename }
         : null;
 
+  const st = bubble.steps;
+  st.start("understand", "Understanding your request", { progress: 5 });
+  // After the last file is read, the model works out its plan before any text arrives; give that its own step.
+  let afterReadTimer = null;
+  const planSoon = () => {
+    clearTimeout(afterReadTimer);
+    afterReadTimer = setTimeout(() => {
+      if (st.activeId === "read") st.start("plan", "Planning the layout", { detail: "Choosing layout, focal element and what to leave out…", progress: 30 });
+    }, 2500);
+  };
+  const short = (t, n = 140) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
+  // Text that could still become "Plan:" once more characters arrive.
+  const mayBecomePlan = (t) => /^\s*\**\s*(P(l(a(n)?)?)?)?$/.test(t);
   try {
     await streamRequest(
       "/api/generate",
@@ -732,26 +767,74 @@ async function runGeneration({ prompt, history, baseHtml, att }, bubble) {
         codebase: state.project.codebase ? { model: state.project.codebase.model, tree: state.project.codebase.tree } : null,
       },
       {
-        status: (d) => { setStatus(d.message, true); bubble.line.textContent = d.message; },
-        thinking: (d) => bubble.think(d.delta),
+        status: (d) => {
+          const m = d.message;
+          const read = m.match(/^Reading (.+)$/);
+          const using = m.match(/^Using (.+)$/);
+          if (read) {
+            st.start("read", "Reading design references", { progress: 15 });
+            st.item(read[1]);
+            st.progress(15 + st.steps.at(-1).items.length * 5);
+            planSoon();
+          } else if (using) {
+            st.start("read", "Choosing design references", { progress: 20 });
+            using[1].split(", ").forEach((f) => st.item(f));
+          } else if (/^Checking/.test(m)) {
+            st.start("check", "Checking layout and accessibility", { detail: "Connector rules, overlaps, text inside the frame, accessible SVG", progress: 90 });
+          } else if (/retrying/i.test(m)) {
+            st.detail(m);
+          }
+        },
+        thinking: (d) => {
+          bubble.think(d.delta);
+          if (st.activeId === "understand") st.detail("Thinking it through…");
+        },
         text: (d) => {
           text += d.delta;
           const start = text.lastIndexOf("```html");
           const bare = start === -1 ? text.search(/<!doctype html|<html[\s>]/i) : -1;
           if (start !== -1 || bare !== -1) {
+            clearTimeout(afterReadTimer);
+            bubble.reply("");
             if (!drawing) startDrawing();
             const partial = start !== -1 ? text.slice(start + 7) : text.slice(bare);
-            bubble.line.textContent = `Drawing… ${(partial.length / 1024).toFixed(1)} KB`;
-            setStatus("Drawing…", true);
+            const kb = partial.length / 1024;
+            if (st.activeId === "fix") {
+              st.detail(`Redrawing… ${kb.toFixed(1)} KB`);
+              st.progress(92 + Math.min(6, kb / 2));
+            } else {
+              if (st.activeId !== "draw") st.start("draw", "Drawing the diagram", { progress: 40 });
+              st.detail(`${kb.toFixed(1)} KB written`);
+              // A typical diagram is 8–16 KB; this is an estimate, so it never reaches the end before the checks.
+              st.progress(40 + Math.min(45, (kb / 14) * 45));
+            }
             livePreview(partial.replace(/```\s*$/, ""));
           } else {
             const plan = text.match(/Plan:\**\s*(.+)/)?.[1];
-            // Not drawing (yet): show the reply as it streams, like a chat.
-            bubble.reply(plan ? `Plan: ${plan}` : text);
+            if (plan) {
+              clearTimeout(afterReadTimer);
+              bubble.reply("");
+              if (st.activeId === "reply") st.relabel("plan", "Planning the layout");
+              else if (st.activeId !== "plan" && st.activeId !== "fix") st.start("plan", "Planning the layout", { progress: 35 });
+              st.detail(short(plan));
+            } else if (text.trim() && !mayBecomePlan(text)) {
+              clearTimeout(afterReadTimer);
+              // Not drawing: a conversational reply streams like a chat message.
+              if (st.activeId !== "reply") st.start("reply", "Writing a reply", { progress: 50 });
+              st.progress(50 + Math.min(45, text.length / 12));
+              bubble.reply(text);
+            }
           }
+          bubble.scroll();
         },
         reset: () => (text = ""),
-        validation: (d) => { if (d.repairing) repaired = true; else validation = d; },
+        validation: (d) => {
+          if (d.repairing) {
+            repaired = true;
+            const n = d.findings?.length ?? 0;
+            st.start("fix", `Fixing what the checks found`, { detail: `${n} check${n === 1 ? "" : "s"} reported problems; asking for a corrected version`, progress: 92 });
+          } else validation = d;
+        },
         done: (d) => (result = d),
         error: (d) => (error = d.message),
       },
@@ -762,14 +845,22 @@ async function runGeneration({ prompt, history, baseHtml, att }, bubble) {
   clearTimeout(liveTimer);
   liveTimer = null;
 
+  clearTimeout(afterReadTimer);
+  if (result?.chat) st.finish();
+  else if (result) {
+    const n = validation?.findings?.length ?? 0;
+    st.finish(n ? `${n} check finding${n === 1 ? "" : "s"} left (see below)` : repaired ? "Fixed; all checks pass" : undefined);
+  } else st.fail(error || "No diagram returned.");
+  const steps = st.summary();
+
   const p = state.project;
   if (result?.chat) {
-    p.messages.push({ id: newId(), role: "assistant", kind: "chat", ts: Date.now(), text: result.chat, model: result.model });
+    p.messages.push({ id: newId(), role: "assistant", kind: "chat", ts: Date.now(), text: result.chat, model: result.model, steps });
     setStatus("");
   } else if (result) {
     const msg = {
       id: newId(), role: "assistant", ts: Date.now(), html: result.html, plan: result.plan, model: result.model,
-      usage: result.usage, repaired: repaired || result.repaired, findings: validation?.findings ?? [],
+      usage: result.usage, repaired: repaired || result.repaired, findings: validation?.findings ?? [], steps,
     };
     p.messages.push(msg);
     state.selected = msg.id;
@@ -779,7 +870,7 @@ async function runGeneration({ prompt, history, baseHtml, att }, bubble) {
     }
     setStatus(`Done · ${formatUsage(result.usage)}`);
   } else {
-    p.messages.push({ id: newId(), role: "assistant", ts: Date.now(), error: error || "No diagram returned." });
+    p.messages.push({ id: newId(), role: "assistant", ts: Date.now(), error: error || "No diagram returned.", steps });
     setStatus(error || "Failed");
   }
 }

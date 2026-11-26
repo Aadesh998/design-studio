@@ -268,3 +268,55 @@ dialog { max-height: calc(100vh - 32px); overflow: auto; overscroll-behavior: co
   .project-list { max-height: 140px; }
   .chat { border-right: 0; min-height: 60vh; }
 }
+
+/* ---------- Live steps ---------- */
+.steps-live { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+.progress { height: 3px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.progress-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.4s ease; }
+.steps-live.finished .progress-fill { background: var(--ok); }
+.steps-live.has-failed .progress-fill { background: var(--danger); }
+.progress-meta { font: 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); }
+.steps { list-style: none; display: flex; flex-direction: column; gap: 0; }
+.step {
+  position: relative; display: grid; grid-template-columns: 16px 1fr auto; column-gap: 8px; align-items: baseline;
+  padding: 0 0 10px; color: var(--muted);
+}
+/* the connector between step dots */
+.step::before {
+  content: ""; position: absolute; left: 7px; top: 14px; bottom: 0; width: 1px; background: var(--line-strong);
+}
+.step:last-child::before { display: none; }
+.step-dot {
+  grid-row: 1; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--line-strong);
+  display: grid; place-items: center; font: 600 9px var(--sans); align-self: center; background: var(--panel);
+}
+.step-label { font-size: 13px; }
+.step-time { font: 10px var(--mono); color: var(--soft); }
+.step-detail { grid-column: 2 / 4; font-size: 12px; color: var(--soft); line-height: 1.45; overflow-wrap: anywhere; }
+.step-detail:empty { display: none; }
+.step-items { grid-column: 2 / 4; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.step-items:empty { display: none; }
+.step-items li {
+  font: 10px var(--mono); color: var(--muted); border: 1px solid var(--line-strong); border-radius: 4px; padding: 1px 6px;
+}
+.step.active { color: var(--text); }
+.step.active .step-dot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); animation: step-pulse 1.2s ease-in-out infinite; }
+.step.active .step-dot::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.step.done .step-dot { border-color: var(--ok); color: var(--ok); }
+.step.done .step-dot::after { content: "✓"; }
+.step.failed { color: var(--danger); }
+.step.failed .step-dot { border-color: var(--danger); color: var(--danger); }
+.step.failed .step-dot::after { content: "✕"; }
+@keyframes step-pulse { 50% { box-shadow: 0 0 0 5px transparent; } }
+@media (prefers-reduced-motion: reduce) { .step.active .step-dot { animation: none; } .progress-fill { transition: none; } }
+
+/* Saved runs: collapsed under the message */
+.steps-summary { margin-top: 8px; }
+.steps-summary > summary {
+  cursor: pointer; font: 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft);
+  list-style: none;
+}
+.steps-summary > summary::before { content: "▸ "; }
+.steps-summary[open] > summary::before { content: "▾ "; }
+.steps-summary > summary:hover { color: var(--text); }
+.steps-summary .steps { margin-top: 8px; }
