@@ -244,6 +244,21 @@ dialog { max-height: calc(100vh - 32px); overflow: auto; overscroll-behavior: co
 .btn-danger { background: var(--danger); border-color: var(--danger); color: #1a0f0c; font-weight: 600; }
 .btn-danger:hover:not(:disabled) { background: #f0a090; border-color: #f0a090; }
 .code-dialog { width: min(920px, 94vw); }
+#codebase-dialog { width: min(560px, 94vw); }
+.mode-pick { border: 0; display: flex; flex-direction: column; gap: 6px; }
+.mode-pick legend { margin-bottom: 6px; }
+.mode-option {
+  display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line-strong); border-radius: 6px;
+  padding: 10px 12px; cursor: pointer; background: var(--bg);
+}
+.mode-option:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
+.mode-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mode-option input { accent-color: var(--accent); margin-top: 3px; }
+.mode-option small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.45; }
+.mode-option .chip { margin-left: 6px; vertical-align: 1px; }
+.entry-3 { grid-template-columns: repeat(3, 1fr); }
+.muted.small { font-size: 12px; }
+.muted b { color: var(--text); font-weight: 500; }
 .code-dialog textarea {
   width: 100%; height: 62vh; font: 12px/1.55 var(--mono); border: 1px solid var(--line-strong); border-radius: 6px;
   padding: 12px; resize: none; background: var(--bg); color: var(--text);

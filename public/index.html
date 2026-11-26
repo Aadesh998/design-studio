@@ -51,7 +51,7 @@
             </button>
             <button type="button" class="entry-card" id="entry-codebase">
               <span class="eyebrow">Codebase</span>
-              <b>Folder or .zip</b>
+              <b>Folder, .zip or .md</b>
               <small>System model → architecture, flows, data, folders</small>
             </button>
           </div>
@@ -64,6 +64,7 @@
         <div class="attachment" id="attachment" hidden>
           <span class="eyebrow" id="attachment-kind"></span>
           <span class="attachment-name" id="attachment-name"></span>
+          <button type="button" class="link" id="attachment-save" hidden title="Download what will be sent as a Markdown project map">Save .md</button>
           <button type="button" class="link" id="attachment-remove" aria-label="Remove attachment">×</button>
         </div>
         <textarea id="prompt" rows="3" placeholder="e.g. UML class diagram of a library system: Book, Member, Loan, Librarian…"></textarea>
@@ -83,6 +84,7 @@
         accept=".drawio,.xml,.png,.jpg,.jpeg,.webp,.gif,.svg,.html,.htm,.mmd,.mermaid,.md,.markdown,.txt,.excalidraw,.json,.puml,.plantuml,.pu,.iuml">
       <input type="file" id="folder-input" hidden webkitdirectory multiple>
       <input type="file" id="zip-input" hidden accept=".zip">
+      <input type="file" id="md-input" hidden accept=".md,.markdown,.txt">
     </section>
 
     <!-- Live canvas -->
@@ -167,13 +169,31 @@
     <form method="dialog" class="dialog-body">
       <p class="eyebrow">Codebase</p>
       <h2 id="codebase-title">Upload a <em>project</em></h2>
-      <p class="muted" id="codebase-desc">Files are read in your browser. Dependencies, build output, binaries and secret files
-        (<code>.env</code>, keys) are skipped; the most informative files (manifests, docker/infra, entrypoints,
-        routes, models) are sent for analysis.</p>
-      <div class="entry">
+      <p class="muted" id="codebase-desc">Files are read in your browser. Dependencies, build output, binaries and secrets
+        (<code>.env</code>, keys) are always skipped, and tokens are redacted.</p>
+
+      <fieldset class="mode-pick">
+        <legend class="eyebrow">What to send</legend>
+        <label class="mode-option">
+          <input type="radio" name="cb-mode" value="map" checked>
+          <span><b>Map only</b> <span class="chip ok">~10× cheaper</span>
+            <small>Folder tree + manifests, docker/infra, README, schemas. No source code.</small></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="cb-mode" value="full">
+          <span><b>Full code</b>
+            <small>Also entrypoints, routes, models and services. Most accurate flows, highest cost.</small></span>
+        </label>
+      </fieldset>
+
+      <div class="entry entry-3">
         <button type="button" class="entry-card" id="pick-folder" autofocus><span class="eyebrow">Folder</span><b>Choose folder</b></button>
         <button type="button" class="entry-card" id="pick-zip"><span class="eyebrow">Archive</span><b>Choose .zip</b></button>
+        <button type="button" class="entry-card" id="pick-md"><span class="eyebrow">Markdown</span><b>Project .md</b></button>
       </div>
+      <p class="muted small">A <b>.md</b> can be a project map saved from here, a README/ARCHITECTURE file, or a
+        <code>SYSTEM_MODEL.md</code> written by Claude Code with the codebase-diagram skill. A System Model loads
+        instantly with no AI call.</p>
       <div class="dialog-actions"><button type="button" class="btn" data-close>Cancel</button></div>
     </form>
     <button type="button" class="dialog-close" data-close aria-label="Close dialog" title="Close (Esc)">

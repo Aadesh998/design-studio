@@ -1,6 +1,6 @@
 import { listProjects, getProject, saveProject, deleteProject, newProject, newId } from "./store.js";
 import { exportSvg, exportPng, exportPdf, exportHtml } from "./exporters.js";
-import { packCodebase, entriesFromFileList, entriesFromZip } from "./codebase.js";
+import { packCodebase, entriesFromFileList, entriesFromZip, bundleToMarkdown, bundleFromMarkdown } from "./codebase.js";
 
 const $ = (id) => document.getElementById(id);
 const els = Object.fromEntries(
@@ -12,7 +12,7 @@ const els = Object.fromEntries(
     "code-dialog", "code", "code-eyebrow", "copy-code", "import-btn", "codebase-btn", "import-input", "folder-input",
     "zip-input", "codebase-dialog", "pick-folder", "pick-zip", "entry-import", "entry-codebase", "attachment",
     "attachment-kind", "attachment-name", "attachment-remove", "codebase-chip", "codebase-name", "view-model",
-    "drop-codebase",
+    "drop-codebase", "pick-md", "md-input", "attachment-save",
   ].map((id) => [id.replace(/-(\w)/g, (_, c) => c.toUpperCase()), $(id)]),
 );
 
@@ -403,6 +403,7 @@ function setAttachment(att) {
     els.attachmentKind.textContent = att.kind === "codebase" ? "Codebase" : att.kind === "image" ? "Image" : `Import · ${att.format}`;
     els.attachmentName.textContent = att.label;
   }
+  els.attachmentSave.hidden = !(att?.kind === "codebase" && att.bundle?.mode !== "markdown");
   els.send.textContent = att?.kind === "codebase" ? "Analyze" : "Generate";
   els.prompt.placeholder =
     att?.kind === "codebase"
@@ -477,16 +478,59 @@ async function handleImport(file) {
   }
 }
 
+const codebaseMode = () => document.querySelector('input[name="cb-mode"]:checked')?.value ?? "map";
+
+// Rough input cost for Claude (other providers vary): $ per million input tokens.
+const INPUT_PRICE = { "claude-opus-5-5": 4, "claude-sonnet-5-5": 2 };
+function costHint(tokens) {
+  const k = tokens < 1000 ? "<1k" : `~${Math.round(tokens / 1000)}k`;
+  const price = settings.provider === "anthropic" ? INPUT_PRICE[providerBody().model] : null;
+  if (!price) return `${k} tokens`;
+  const usd = (tokens / 1e6) * price;
+  return `${k} tokens · ≈ ${usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`}`;
+}
+
 async function handleCodebase(entries, name) {
   els.codebaseDialog.close();
   if (!entries.length) return;
+  const mode = codebaseMode();
   try {
     setStatus("Packing codebase…", true);
-    const bundle = await packCodebase(name, entries, (m) => setStatus(m, true));
+    const bundle = await packCodebase(name, entries, (m) => setStatus(m, true), mode);
     const s = bundle.stats;
-    const label = `${bundle.name} · ${s.sent} of ${s.total} files · ~${s.tokens < 1000 ? "<1" : Math.round(s.tokens / 1000)}k tokens`;
+    const label = `${bundle.name} · ${mode === "map" ? "map only" : "full code"} · ${s.sent} of ${s.total} files · ${costHint(s.tokens)}`;
     setAttachment({ kind: "codebase", bundle, label });
-    setStatus(s.skippedSecrets ? `Skipped ${s.skippedSecrets} secret file(s). Press Analyze.` : "Codebase ready. Press Analyze.");
+    const secrets = s.skippedSecrets ? `Skipped ${s.skippedSecrets} secret file(s). ` : "";
+    setStatus(`${secrets}Press Analyze, or “Save .md” to review what will be sent.`);
+  } catch (e) {
+    setStatus(`Upload failed: ${e.message}`);
+  }
+}
+
+// A .md upload: a finished System Model loads with no AI call; anything else is analyzed on its own (cheap).
+async function handleMarkdown(file) {
+  els.codebaseDialog.close();
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const at = text.search(/^#\s+System Model\b/m);
+    if (at !== -1) {
+      const model = text.slice(at).trim();
+      const name = (model.match(/^#\s+System Model:\s*(.+)$/m)?.[1] ?? file.name.replace(/\.\w+$/, "")).trim();
+      const tree = (model.split(/^##\s+Folder map\s*$/im)[1] ?? "").split(/^##\s/m)[0].trim();
+      const p = state.project;
+      if (p.messages.length === 0) { p.title = name; els.projectTitle.value = name; }
+      p.messages.push({ id: newId(), role: "user", text: "Use this System Model.", ts: Date.now(), attachmentLabel: `${file.name} · system model · no AI call`, analysis: true });
+      p.messages.push({ id: newId(), role: "assistant", kind: "analysis", ts: Date.now(), model, stats: { sent: 1, total: 1 } });
+      p.codebase = { name, model, tree };
+      await saveProject(p);
+      renderAll();
+      setStatus("System Model loaded. Pick a diagram below. No tokens used.");
+      return;
+    }
+    const bundle = bundleFromMarkdown(file.name, text);
+    setAttachment({ kind: "codebase", bundle, label: `${file.name} · markdown · ${costHint(bundle.stats.tokens)}` });
+    setStatus("Markdown ready. Press Analyze to turn it into a System Model.");
   } catch (e) {
     setStatus(`Upload failed: ${e.message}`);
   }
@@ -788,6 +832,21 @@ els.zipInput.addEventListener("change", async () => {
   }
 });
 els.attachmentRemove.addEventListener("click", () => { setAttachment(null); setStatus(""); });
+els.attachmentSave.addEventListener("click", () => {
+  const b = state.attachment?.bundle;
+  if (!b) return;
+  const url = URL.createObjectURL(new Blob([bundleToMarkdown(b)], { type: "text/markdown" }));
+  const a = el("a", { href: url, download: `${b.name.replace(/[^\w.-]+/g, "-")}-PROJECT_MAP.md` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+});
+els.pickMd.addEventListener("click", () => els.mdInput.click());
+els.mdInput.addEventListener("change", () => {
+  handleMarkdown(els.mdInput.files[0]);
+  els.mdInput.value = "";
+});
 els.viewModel.addEventListener("click", () => showText("System model", state.project.codebase?.model ?? ""));
 els.dropCodebase.addEventListener("click", async () => {
   delete state.project.codebase;

@@ -171,16 +171,49 @@ Rules for turning the model into a diagram:
    `build`, `.venv`, `target`, `vendor`), read manifests and compose files, `grep` for routes,
    models, queue producers/consumers, and SDK clients. Don't open `.env` files with real values.
 2. Write the System Model (§2) and show it to the user. Ask which suggested diagrams to draw, unless
-   they already said.
+   they already said. Also save it as `docs/SYSTEM_MODEL.md` (or where the user asks): Diagram Studio
+   loads that file directly with no AI call, so the analysis is paid for once.
 3. For each chosen diagram, follow the diagram-design skill (load its type reference, run its
    checks). Save files as `docs/diagrams/<slug>.html` unless the user names another place.
 
 ## 5. When running inside Diagram Studio (uploaded bundle)
 
-The app sends a **bundle**: the full folder tree plus the contents of a prioritized subset of files
-(manifests, compose/infra, entrypoints, routes, models, README). Do phase 1 only: return the System
-Model in the §2 format and nothing else. The app shows the Suggested diagrams as buttons and later
-sends the model back as context for each diagram request.
+Do phase 1 only: return the System Model in the §2 format and nothing else. The app shows the
+Suggested diagrams as buttons and later sends the model back as context for each diagram request.
+
+### Input kinds (cheapest first)
+
+| Kind | What arrives | How to analyze |
+|---|---|---|
+| `SYSTEM_MODEL.md` | A finished System Model | Not sent to you: the app loads it directly. |
+| Markdown | A user-written project map, README, ARCHITECTURE.md, or tree dump | It is the evidence. Cite the paths or section headings it names. Never add components it doesn't mention; put open questions under Gaps. |
+| Map only | Folder tree + manifests, docker/infra, README, env examples, schemas. No source. | Components from manifests, compose services, infra and folder names. Interactions from compose `depends_on`, env var names (`REDIS_URL`), and schema relations. Flows you can't see in code are `(inferred)`; say so under Gaps. |
+| Full code | The map plus entrypoints, routes, models, services | The full §1 survey. Flows come from real calls. |
+
+### Project map format
+
+A project map is plain Markdown the user can write or edit by hand:
+
+````markdown
+# Project Map: <name>
+
+## Folder tree
+```text
+<indented tree>
+```
+
+## Key files
+### package.json
+```json
+…
+```
+
+## Notes (optional, hand-written)
+- The worker reads jobs from Redis and writes results to S3.
+````
+
+Hand-written **Notes** are first-class evidence: users add what the files don't show. Cite them as
+`Notes`.
 
 ## 6. Anti-patterns
 
